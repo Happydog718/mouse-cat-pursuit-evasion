@@ -47,6 +47,31 @@ require `pytest`:
 D:\ANACONDA\envs\py310\python.exe -m unittest discover -t . -s tests -v
 ```
 
+## Run repeated parameter experiments
+
+The default sweep varies the cat/mouse linear speed ratio, mouse initial
+radius, initial relative angle, and small reproducible initial-condition
+perturbations. It also checks a reference episode at four physics time steps.
+
+```powershell
+D:\ANACONDA\envs\py310\python.exe scripts\run_sweep.py
+```
+
+The command writes these ignored runtime artifacts under `outputs/sweep/`:
+
+```text
+trials.csv            # one row per episode
+summary.csv           # aggregated mouse win rates
+convergence.csv       # time-step comparison
+mouse_win_rate.png    # speed ratio / initial radius heatmap
+convergence.png       # terminal-value convergence diagnostics
+```
+
+Edit [configs/sweep.yaml](configs/sweep.yaml) to change the parameter grid,
+repetition count, policies, perturbation size, or convergence time steps. The
+results describe the selected heuristic policies; they are not estimates of
+the optimal game value.
+
 ## Configuration
 
 The default configuration is [configs/base.yaml](configs/base.yaml). All

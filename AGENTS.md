@@ -189,12 +189,16 @@ Before adding learning algorithms, cover these behaviors:
 
 ## 8. Development roadmap
 
-Current status (2026-07-16): M0 and the first M1 implementation are complete.
+Current status (2026-07-16): M0, M1, and the M1.5 validation harness are
+complete.
 The repository has typed immutable state/action objects, deterministic
 acceleration-limited dynamics, continuous shore-contact interpolation,
 full-observation baselines, episode traces, plotting, and standard-library
-tests. Stamina, burst modes, observation delay, and RL adapters are not yet
-implemented.
+tests. It also has reproducible parameter sweeps, per-trial and aggregate CSV
+output, mouse-win-rate heatmaps, and time-step convergence diagnostics.
+Stamina, burst modes, observation delay, and RL adapters are not yet
+implemented. Sweep results measure the chosen heuristic policies and must not
+be described as an optimal game value or equilibrium.
 
 ### M0 - Repository foundation
 

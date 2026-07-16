@@ -1,0 +1,18 @@
+mouse_policy: orbit-dash
+cat_policy: intercept
+
+mouse_speed: 0.24
+speed_ratios: [1.5, 2.5, 3.5, 4.5, 5.5]
+initial_radii: [0.0, 0.2, 0.4, 0.6]
+relative_angles: [0.0, 0.7853981634, 1.5707963268, 2.3561944902, 3.1415926536]
+
+repetitions: 3
+seed: 20260716
+angle_jitter: 0.03
+radius_jitter: 0.01
+
+convergence_dt: [0.04, 0.02, 0.01, 0.005]
+convergence_speed_ratio: 3.5
+convergence_initial_radius: 0.2
+convergence_relative_angle: 1.5707963268
+
