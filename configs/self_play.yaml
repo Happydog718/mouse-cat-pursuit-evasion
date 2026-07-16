@@ -32,6 +32,9 @@ cat_capture_reward: 1.0
 cat_escape_penalty: 1.0
 cat_block_reward: 0.0
 mouse_time_cost_rate: 0.0005
+historical_opponent_fraction: 0.0
+historical_snapshot_interval: 10
+historical_pool_max_size: 10
 
 curriculum_iterations: 70
 start_radius_min: 0.45

@@ -212,8 +212,10 @@ two-dimensional curriculum learning, annealed zero-sum auxiliary rewards,
 hidden randomized training horizons, time-free actor observations,
 time-free critic states, general-sum terminal rewards, a mouse-only waiting
 cost, multi-horizon escape/capture/block evaluation, checkpoint tools, and
-learned-policy rendering. Historical-opponent
-sampling and recurrent actors are not implemented yet. Sweep results measure
+learned-policy rendering and optional historical-opponent self-play. Historical
+snapshots are frozen every 10 iterations, retained in a bounded pool, sampled
+per episode, and excluded from current-policy PPO updates with transition
+masks. Recurrent actors are not implemented yet. Sweep results measure
 the chosen heuristic policies and must not
 be described as an optimal game value or equilibrium.
 
@@ -258,7 +260,25 @@ be described as an optimal game value or equilibrium.
   fixed-intercept block `18.0% +/- 40.2%`. Keep `gamma = 0.9995` as the default;
   `configs/self_play_gamma1.yaml` preserves the rejected ablation. GAE lambda
   and rollout truncation still limit full-episode credit assignment.
-- Next: maintain a historical opponent population to reduce cycling/forgetting.
+- Implemented a controlled historical-opponent variant in
+  `configs/self_play_history.yaml`: `gamma = 0.9995`, no heuristic policies,
+  70% current / 30% historical target mix for each active learner, snapshots
+  every 10 iterations, and a maximum of 10 snapshot pairs. Keep the sampled
+  matchup fixed for an episode and never train on actions emitted by a frozen
+  historical actor. The realized transition fraction may differ from the
+  episode-level target when matchup durations differ.
+- Five-seed validation rejected the simple uniform historical pool as the new
+  default. At horizon 192, learned-vs-learned escape was
+  `47.6% +/- 16.3%`, capture `28.8% +/- 22.2%`, and block
+  `23.6% +/- 32.9%`, versus latest-only `64.8%`, `13.2%`, and `22.0%`.
+  Three pool seeds had zero block, while two had 68% and 50%; instability was
+  relocated, not removed. Keep `configs/self_play.yaml` as the default and
+  preserve `configs/self_play_history.yaml` as a negative ablation. If this
+  line is revisited, use opponent-quality or near-win-rate prioritization
+  rather than uniform snapshot sampling.
+- Next learning experiment: replace uniform history sampling with an
+  informative-opponent scheme such as prioritized fictitious self-play, while
+  preserving the latest-only run as the control.
 - Add recurrent policies when delayed observations are introduced.
 - Add standard external RL adapters only if interoperability is needed.
 

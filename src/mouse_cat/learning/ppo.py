@@ -19,19 +19,27 @@ class RolloutTensors:
     old_value: torch.Tensor
     advantage: torch.Tensor
     return_: torch.Tensor
+    valid: torch.Tensor | None = None
 
     def flattened(self) -> "RolloutTensors":
         def flatten(tensor: torch.Tensor) -> torch.Tensor:
             return tensor.reshape((-1, *tensor.shape[2:])) if tensor.ndim > 2 else tensor.reshape(-1)
 
+        valid = None if self.valid is None else flatten(self.valid).bool()
+
+        def select(tensor: torch.Tensor) -> torch.Tensor:
+            values = flatten(tensor)
+            return values if valid is None else values[valid]
+
         return RolloutTensors(
-            observation=flatten(self.observation),
-            critic_state=flatten(self.critic_state),
-            action=flatten(self.action),
-            old_log_probability=flatten(self.old_log_probability),
-            old_value=flatten(self.old_value),
-            advantage=flatten(self.advantage),
-            return_=flatten(self.return_),
+            observation=select(self.observation),
+            critic_state=select(self.critic_state),
+            action=select(self.action),
+            old_log_probability=select(self.old_log_probability),
+            old_value=select(self.old_value),
+            advantage=select(self.advantage),
+            return_=select(self.return_),
+            valid=None,
         )
 
 
@@ -72,6 +80,8 @@ def ppo_update(
     rng: np.random.Generator,
 ) -> PPOMetrics:
     data = rollout.flattened()
+    if data.advantage.numel() == 0:
+        raise ValueError("PPO rollout has no current-policy transitions")
     advantages = (data.advantage - data.advantage.mean()) / (
         data.advantage.std(unbiased=False) + 1e-8
     )
@@ -150,4 +160,3 @@ def ppo_update(
         clip_fraction=float(means[4]),
         epochs_completed=epochs_completed,
     )
-

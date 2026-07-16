@@ -10,7 +10,7 @@ import torch
 from mouse_cat.core.config import GameConfig
 from mouse_cat.learning.config import SelfPlayConfig
 from mouse_cat.learning.models import ActorCritic
-from mouse_cat.learning.ppo import generalized_advantage_estimate
+from mouse_cat.learning.ppo import RolloutTensors, generalized_advantage_estimate
 from mouse_cat.learning.trainer import SelfPlayTrainer
 from mouse_cat.learning.vector_env import (
     HORIZON_BLOCKED,
@@ -29,6 +29,52 @@ class LearningTests(unittest.TestCase):
         self.assertAlmostEqual(SelfPlayConfig().gamma, 0.9995)
         ablation = SelfPlayConfig.from_yaml("configs/self_play_gamma1.yaml")
         self.assertEqual(ablation.gamma, 1.0)
+        history = SelfPlayConfig.from_yaml("configs/self_play_history.yaml")
+        self.assertAlmostEqual(history.gamma, 0.9995)
+        self.assertAlmostEqual(history.historical_opponent_fraction, 0.30)
+
+    def test_rollout_mask_keeps_only_current_policy_actions(self) -> None:
+        values = torch.arange(4, dtype=torch.float32).reshape(2, 2)
+        rollout = RolloutTensors(
+            observation=values[..., None],
+            critic_state=values[..., None],
+            action=values[..., None],
+            old_log_probability=values,
+            old_value=values,
+            advantage=values,
+            return_=values,
+            valid=torch.tensor([[True, False], [False, True]]),
+        ).flattened()
+        torch.testing.assert_close(rollout.advantage, torch.tensor([0.0, 3.0]))
+        self.assertEqual(rollout.observation.shape, (2, 1))
+
+    def test_historical_pool_snapshots_and_samples_frozen_opponents(self) -> None:
+        training = SelfPlayConfig(
+            device="cpu",
+            num_envs=32,
+            action_repeat=1,
+            rollout_steps=4,
+            iterations=3,
+            ppo_epochs=1,
+            minibatch_size=128,
+            hidden_size=16,
+            curriculum_iterations=1,
+            checkpoint_interval=3,
+            evaluation_episodes=1,
+            training_horizon_min=0.2,
+            training_horizon_max=0.2,
+            historical_opponent_fraction=0.3,
+            historical_snapshot_interval=1,
+            historical_pool_max_size=3,
+        )
+        output = Path("outputs") / "test" / "history_pool"
+        trainer = SelfPlayTrainer(GameConfig(dt=0.1), training, output)
+        rows = trainer.train()
+        self.assertEqual(len(trainer.mouse_history), 3)
+        self.assertEqual(len(trainer.cat_history), 3)
+        self.assertGreater(rows[-1].mouse_history_opponent_fraction, 0.0)
+        self.assertGreater(rows[-1].cat_history_opponent_fraction, 0.0)
+        self.assertTrue((output / "opponent_pool" / "iteration_0001.pt").exists())
 
     def test_seed_evaluation_summary_uses_sample_standard_deviation(self) -> None:
         rows = [

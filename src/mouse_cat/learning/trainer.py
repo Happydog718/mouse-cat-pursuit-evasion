@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import csv
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -21,6 +22,11 @@ from mouse_cat.learning.ppo import (
 from mouse_cat.learning.vector_env import CompletedEpisode, VectorMouseCatEnv
 
 
+CURRENT_VS_CURRENT = 0
+CURRENT_MOUSE_VS_HISTORY_CAT = 1
+HISTORY_MOUSE_VS_CURRENT_CAT = 2
+
+
 @dataclass(frozen=True, slots=True)
 class TrainingRow:
     iteration: int
@@ -30,6 +36,9 @@ class TrainingRow:
     radius_max: float
     relative_angle_max: float
     shaping_multiplier: float
+    history_pool_size: int
+    mouse_history_opponent_fraction: float
+    cat_history_opponent_fraction: float
     completed_episodes: int
     mouse_win_rate: float
     capture_rate: float
@@ -83,6 +92,16 @@ class SelfPlayTrainer:
         self.cat_optimizer = torch.optim.Adam(
             self.cat.parameters(), lr=config.learning_rate, eps=1e-5
         )
+        self.mouse_history: list[ActorCritic] = []
+        self.cat_history: list[ActorCritic] = []
+        self.opponent_mode = np.full(
+            config.num_envs, CURRENT_VS_CURRENT, dtype=np.int8
+        )
+        self.mouse_history_index = np.full(config.num_envs, -1, dtype=np.int16)
+        self.cat_history_index = np.full(config.num_envs, -1, dtype=np.int16)
+        self.opponent_rng = np.random.default_rng(config.seed + 199)
+        self.last_mouse_history_fraction = 0.0
+        self.last_cat_history_fraction = 0.0
         self.rows: list[TrainingRow] = []
 
     @staticmethod
@@ -153,11 +172,19 @@ class SelfPlayTrainer:
                     f"r=[{row.radius_min:.2f},{row.radius_max:.2f}] "
                     f"angle={row.relative_angle_max:.2f} "
                     f"shape={row.shaping_multiplier:.2f} "
+                    f"pool={row.history_pool_size} "
+                    f"hist=[{row.mouse_history_opponent_fraction:.2f},"
+                    f"{row.cat_history_opponent_fraction:.2f}] "
                     f"elapsed={row.elapsed_seconds:.1f}s",
                     flush=True,
                 )
             if iteration % self.config.checkpoint_interval == 0:
                 self.save_checkpoint(f"iteration_{iteration:04d}.pt", iteration)
+            if (
+                self.config.historical_opponent_fraction > 0
+                and iteration % self.config.historical_snapshot_interval == 0
+            ):
+                self._add_history_snapshot(iteration)
 
         self.save_checkpoint("final.pt", self.config.iterations)
         return self.rows
@@ -190,6 +217,10 @@ class SelfPlayTrainer:
                 "mouse_reward",
                 "cat_reward",
                 "done",
+                "mouse_valid",
+                "cat_valid",
+                "mouse_history_opponent",
+                "cat_history_opponent",
             )
         }
         completed: list[CompletedEpisode] = []
@@ -211,6 +242,24 @@ class SelfPlayTrainer:
                 cat_action, cat_log_probability, cat_value = self.cat.act(
                     cat_obs_tensor, state_tensor
                 )
+                mouse_action = self._replace_with_historical_actions(
+                    mouse_action,
+                    mouse_obs_tensor,
+                    state_tensor,
+                    self.mouse_history,
+                    self.mouse_history_index,
+                    self.opponent_mode == HISTORY_MOUSE_VS_CURRENT_CAT,
+                )
+                cat_action = self._replace_with_historical_actions(
+                    cat_action,
+                    cat_obs_tensor,
+                    state_tensor,
+                    self.cat_history,
+                    self.cat_history_index,
+                    self.opponent_mode == CURRENT_MOUSE_VS_HISTORY_CAT,
+                )
+            mouse_valid = self.opponent_mode != HISTORY_MOUSE_VS_CURRENT_CAT
+            cat_valid = self.opponent_mode != CURRENT_MOUSE_VS_HISTORY_CAT
             step = self.env.step(
                 mouse_action.cpu().numpy(), cat_action.cpu().numpy()
             )
@@ -233,7 +282,28 @@ class SelfPlayTrainer:
             storage["done"].append(
                 torch.as_tensor(step.done, device=self.device, dtype=torch.float32)
             )
+            storage["mouse_valid"].append(
+                torch.as_tensor(mouse_valid, device=self.device, dtype=torch.bool)
+            )
+            storage["cat_valid"].append(
+                torch.as_tensor(cat_valid, device=self.device, dtype=torch.bool)
+            )
+            storage["mouse_history_opponent"].append(
+                torch.as_tensor(
+                    self.opponent_mode == CURRENT_MOUSE_VS_HISTORY_CAT,
+                    device=self.device,
+                    dtype=torch.bool,
+                )
+            )
+            storage["cat_history_opponent"].append(
+                torch.as_tensor(
+                    self.opponent_mode == HISTORY_MOUSE_VS_CURRENT_CAT,
+                    device=self.device,
+                    dtype=torch.bool,
+                )
+            )
             completed.extend(step.completed)
+            self._resample_opponents(np.flatnonzero(step.done))
             mouse_observation = step.mouse_observation
             cat_observation = step.cat_observation
             critic_state = step.critic_state
@@ -246,6 +316,18 @@ class SelfPlayTrainer:
             cat_last_value = self.cat.value(next_state)
 
         tensors = {name: torch.stack(values) for name, values in storage.items()}
+        mouse_active = int(tensors["mouse_valid"].sum().item())
+        cat_active = int(tensors["cat_valid"].sum().item())
+        self.last_mouse_history_fraction = (
+            float(tensors["mouse_history_opponent"].sum().item()) / mouse_active
+            if mouse_active
+            else 0.0
+        )
+        self.last_cat_history_fraction = (
+            float(tensors["cat_history_opponent"].sum().item()) / cat_active
+            if cat_active
+            else 0.0
+        )
         mouse_advantage, mouse_return = generalized_advantage_estimate(
             tensors["mouse_reward"],
             tensors["mouse_value"],
@@ -270,6 +352,7 @@ class SelfPlayTrainer:
             old_value=tensors["mouse_value"],
             advantage=mouse_advantage,
             return_=mouse_return,
+            valid=tensors["mouse_valid"],
         )
         cat_rollout = RolloutTensors(
             observation=tensors["cat_observation"],
@@ -279,6 +362,7 @@ class SelfPlayTrainer:
             old_value=tensors["cat_value"],
             advantage=cat_advantage,
             return_=cat_return,
+            valid=tensors["cat_valid"],
         )
         return (
             mouse_rollout,
@@ -318,6 +402,9 @@ class SelfPlayTrainer:
             radius_max=self.env.radius_max,
             relative_angle_max=self.env.relative_angle_max,
             shaping_multiplier=self.env.shaping_multiplier,
+            history_pool_size=len(self.mouse_history),
+            mouse_history_opponent_fraction=self.last_mouse_history_fraction,
+            cat_history_opponent_fraction=self.last_cat_history_fraction,
             completed_episodes=count,
             mouse_win_rate=float(mouse_win_rate),
             capture_rate=float(capture_rate),
@@ -361,3 +448,78 @@ class SelfPlayTrainer:
             path,
         )
         return path
+
+    def _add_history_snapshot(self, iteration: int) -> None:
+        if len(self.mouse_history) >= self.config.historical_pool_max_size:
+            return
+        mouse = copy.deepcopy(self.mouse).eval()
+        cat = copy.deepcopy(self.cat).eval()
+        for model in (mouse, cat):
+            for parameter in model.parameters():
+                parameter.requires_grad_(False)
+        self.mouse_history.append(mouse)
+        self.cat_history.append(cat)
+        path = self.output_dir / "opponent_pool" / f"iteration_{iteration:04d}.pt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        torch.save(
+            {
+                "iteration": iteration,
+                "mouse_model": mouse.state_dict(),
+                "cat_model": cat.state_dict(),
+            },
+            path,
+        )
+
+    def _resample_opponents(self, indices: np.ndarray) -> None:
+        indices = np.asarray(indices, dtype=np.int64)
+        if indices.size == 0:
+            return
+        fraction = self.config.historical_opponent_fraction
+        if not self.mouse_history or fraction <= 0:
+            self.opponent_mode[indices] = CURRENT_VS_CURRENT
+            self.mouse_history_index[indices] = -1
+            self.cat_history_index[indices] = -1
+            return
+        current_probability = (1.0 - fraction) / (1.0 + fraction)
+        history_side_probability = fraction / (1.0 + fraction)
+        modes = self.opponent_rng.choice(
+            3,
+            size=indices.size,
+            p=(current_probability, history_side_probability, history_side_probability),
+        )
+        self.opponent_mode[indices] = modes
+        self.mouse_history_index[indices] = -1
+        self.cat_history_index[indices] = -1
+        mouse_history = indices[modes == HISTORY_MOUSE_VS_CURRENT_CAT]
+        cat_history = indices[modes == CURRENT_MOUSE_VS_HISTORY_CAT]
+        if mouse_history.size:
+            self.mouse_history_index[mouse_history] = self.opponent_rng.integers(
+                0, len(self.mouse_history), size=mouse_history.size
+            )
+        if cat_history.size:
+            self.cat_history_index[cat_history] = self.opponent_rng.integers(
+                0, len(self.cat_history), size=cat_history.size
+            )
+
+    def _replace_with_historical_actions(
+        self,
+        current_action: torch.Tensor,
+        observation: torch.Tensor,
+        critic_state: torch.Tensor,
+        history: list[ActorCritic],
+        history_index: np.ndarray,
+        use_history: np.ndarray,
+    ) -> torch.Tensor:
+        if not history or not np.any(use_history):
+            return current_action
+        output = current_action.clone()
+        for snapshot_index in np.unique(history_index[use_history]):
+            numpy_indices = np.flatnonzero(use_history & (history_index == snapshot_index))
+            indices = torch.as_tensor(
+                numpy_indices, device=self.device, dtype=torch.long
+            )
+            historical_action, _, _ = history[int(snapshot_index)].act(
+                observation[indices], critic_state[indices]
+            )
+            output[indices] = historical_action
+        return output

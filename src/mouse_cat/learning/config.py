@@ -39,6 +39,9 @@ class SelfPlayConfig:
     cat_escape_penalty: float = 1.0
     cat_block_reward: float = 0.0
     mouse_time_cost_rate: float = 0.0005
+    historical_opponent_fraction: float = 0.0
+    historical_snapshot_interval: int = 10
+    historical_pool_max_size: int = 10
     curriculum_iterations: int = 70
     start_radius_min: float = 0.45
     start_radius_max: float = 0.80
@@ -65,12 +68,16 @@ class SelfPlayConfig:
             "log_interval",
             "checkpoint_interval",
             "evaluation_episodes",
+            "historical_snapshot_interval",
+            "historical_pool_max_size",
         )
         for name in positive_ints:
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be positive")
         if self.evaluation_seed < 0:
             raise ValueError("evaluation_seed must be nonnegative")
+        if not 0 <= self.historical_opponent_fraction < 1:
+            raise ValueError("historical_opponent_fraction must lie in [0, 1)")
         bounded = {
             "gamma": self.gamma,
             "gae_lambda": self.gae_lambda,

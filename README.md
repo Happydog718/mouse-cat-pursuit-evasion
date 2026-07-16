@@ -160,10 +160,39 @@ the fixed intercept cat, horizon-192 escape was `71.6% +/- 14.4%` and block was
 only `1.6% +/- 2.2%`, indicating that simultaneous opponent learning is a
 major source of instability.
 
-The current system is simultaneous self-play against the latest opponent.
-Checkpoint files are saved, but historical-opponent sampling is now the next
-priority because of the measured seed instability. Recurrent policies remain
-a later milestone.
+The default config remains simultaneous self-play against the latest opponent
+so that earlier results stay reproducible. A controlled historical-opponent
+variant is available in `configs/self_play_history.yaml`:
+
+```powershell
+D:\ANACONDA\envs\py310\python.exe scripts\train_self_play.py `
+  --training-config configs\self_play_history.yaml `
+  --output-dir outputs\self_play_history
+```
+
+After each 10 training iterations, the variant freezes both current actors and
+adds them to a pool of at most 10 snapshot pairs. For each learner's active
+episodes, the target mixture is 70% latest opponent and 30% uniformly sampled
+historical opponent. A sampled matchup remains fixed until that episode ends.
+Historical actors generate actions only: their transitions are masked out of
+the current actor's PPO update. `training.csv` records the pool size and the
+realized transition-weighted historical fraction; this fraction can differ
+from 30% when matchup episode lengths differ. No hand-written mouse or cat
+policy is included in this experiment. Recurrent policies remain a later
+milestone.
+
+The controlled five-seed result does **not** support adopting this simple
+uniform pool as the new default. On the same common 50-episode test set, at
+horizon 192 learned-vs-learned escape fell from `64.8% +/- 26.2%` to
+`47.6% +/- 16.3%`; capture rose from `13.2% +/- 15.1%` to
+`28.8% +/- 22.2%`; and block changed from `22.0% +/- 30.2%` to
+`23.6% +/- 32.9%`. Three of five history-pool seeds had zero block, but the
+other two had 68% and 50%, so the looping attractor moved between seeds rather
+than disappearing. Against the fixed intercept cat, horizon-192 escape also
+fell from 71.6% to 67.6%. Keep `configs/self_play.yaml` as the validated
+latest-only default and treat `configs/self_play_history.yaml` as a negative
+ablation. A future pool experiment should prioritize informative or
+near-matched opponents instead of uniformly sampling every snapshot.
 
 ### Discount-factor ablation
 
