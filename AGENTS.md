@@ -10,15 +10,15 @@ whenever architecture, rules, or milestone status changes.
 Build an analyzable and reproducible simulation of a mouse escaping from a
 circular pool while a cat moves along the boundary to intercept it.
 
-The full problem is a finite-horizon, zero-sum, partially observable hybrid
-pursuit-evasion game with:
+The full problem is a partially observable hybrid pursuit-evasion game with a
+large experimental horizon used to make simulation finite:
 
 - continuous two-dimensional mouse motion inside a disk;
 - one-dimensional cat motion along the circular boundary;
 - mouse stamina depletion and recovery;
 - a cat burst, weakness, and cooldown mode machine;
 - asymmetric perception/decision delays;
-- finite capture radius and a finite game deadline.
+- finite capture radius and a hidden, randomized training horizon.
 
 The scientific goal is to measure how stamina, burst timing, and asymmetric
 delay change the classical game's critical speed ratio, winning regions, and
@@ -33,7 +33,13 @@ optimal switching behavior.
   `||position|| = R`.
 - Capture occurs if the cat is within angular capture radius `delta` at the
   interpolated shore-contact time.
-- Failure to reach shore before `T_max` counts as mouse failure.
+- Failure to reach shore before an evaluation horizon is recorded as
+  `blocked`, not conflated with physical capture or proof of permanent denial.
+- Training horizons are randomized and hidden from actor observations. The
+  actor must not receive elapsed time, remaining time, or a deadline signal.
+- A hidden-horizon block receives a smaller terminal magnitude than capture
+  (`0.5` versus `1.0` by default), so delay has value without becoming
+  identical to interception.
 - Each player knows its own current state and the public game parameters.
 - A player sees delayed opponent history and does not know the opponent's
   controls during the unobserved interval.
@@ -200,7 +206,9 @@ Stamina, burst modes, observation delay, and external Gym/PettingZoo adapters ar
 implemented. The repository now includes a NumPy-vectorized training
 environment, independent mouse/cat Actor-Critic networks, PPO self-play,
 two-dimensional curriculum learning, annealed zero-sum auxiliary rewards,
-checkpoint/evaluation tools, and learned-policy rendering. Historical-opponent
+hidden randomized training horizons, time-free actor observations,
+multi-horizon escape/capture/block evaluation, checkpoint tools, and
+learned-policy rendering. Historical-opponent
 sampling and recurrent actors are not implemented yet. Sweep results measure
 the chosen heuristic policies and must not
 be described as an optimal game value or equilibrium.
@@ -232,6 +240,12 @@ be described as an optimal game value or equilibrium.
 ### M4 - RL adapters and self-play
 
 - Completed: no-delay continuous-action PPO self-play and checkpointing.
+- Completed: hidden 72--120 training horizons and evaluation at 48/96/192;
+  actors cannot condition actions on the deadline.
+- Current limitation: long episodes make terminal samples sparse, and the
+  first long-horizon run learned a looping mouse policy. A horizon block is
+  therefore a policy-evaluation result, not evidence of the classical game
+  value.
 - Next: maintain a historical opponent population to reduce cycling/forgetting.
 - Add recurrent policies when delayed observations are introduced.
 - Add standard external RL adapters only if interoperability is needed.

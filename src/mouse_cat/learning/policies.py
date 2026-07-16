@@ -15,7 +15,6 @@ from mouse_cat.observation.models import CatObservation, MouseObservation
 def _mouse_observation_vector(
     observation: MouseObservation, config: GameConfig
 ) -> np.ndarray:
-    remaining = np.clip(1.0 - observation.time / config.max_time, 0.0, 1.0)
     return np.array(
         [
             observation.self_state.position[0] / config.radius,
@@ -24,7 +23,6 @@ def _mouse_observation_vector(
             observation.self_state.velocity[1] / config.mouse_max_speed,
             math.sin(observation.observed_cat.angle),
             math.cos(observation.observed_cat.angle),
-            remaining,
         ],
         dtype=np.float32,
     )
@@ -33,7 +31,6 @@ def _mouse_observation_vector(
 def _cat_observation_vector(
     observation: CatObservation, config: GameConfig
 ) -> np.ndarray:
-    remaining = np.clip(1.0 - observation.time / config.max_time, 0.0, 1.0)
     mouse = observation.observed_mouse
     cat = observation.self_state
     mouse_radius = float(np.linalg.norm(mouse.position))
@@ -56,7 +53,6 @@ def _cat_observation_vector(
             mouse.position[1] / config.radius,
             mouse.velocity[0] / config.mouse_max_speed,
             mouse.velocity[1] / config.mouse_max_speed,
-            remaining,
         ],
         dtype=np.float32,
     )
@@ -85,8 +81,15 @@ class LearnedMousePolicy:
         if self._remaining > 0:
             self._remaining -= 1
             return self._last_action
+        values = _mouse_observation_vector(observation, self.config)
+        if self.model.observation_size == 7:
+            # First-generation checkpoints observed the fixed deadline.
+            remaining = np.clip(
+                1.0 - observation.time / self.config.max_time, 0.0, 1.0
+            )
+            values = np.append(values, remaining).astype(np.float32)
         vector = torch.as_tensor(
-            _mouse_observation_vector(observation, self.config),
+            values,
             device=self.device,
         ).unsqueeze(0)
         with torch.no_grad():
@@ -123,10 +126,19 @@ class LearnedCatPolicy:
             self._remaining -= 1
             return self._last_action
         values = _cat_observation_vector(observation, self.config)
-        if self.model.observation_size == 8:
+        if self.model.observation_size == 10:
+            remaining = np.clip(
+                1.0 - observation.time / self.config.max_time, 0.0, 1.0
+            )
+            values = np.append(values, remaining).astype(np.float32)
+        elif self.model.observation_size == 8:
             # Backward compatibility for checkpoints created before relative
-            # bearing features were added.
+            # bearing features were added; those also observed the deadline.
             values = np.delete(values, (3, 4))
+            remaining = np.clip(
+                1.0 - observation.time / self.config.max_time, 0.0, 1.0
+            )
+            values = np.append(values, remaining).astype(np.float32)
         vector = torch.as_tensor(
             values,
             device=self.device,

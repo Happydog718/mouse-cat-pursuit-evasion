@@ -33,7 +33,7 @@ class TrainingRow:
     completed_episodes: int
     mouse_win_rate: float
     capture_rate: float
-    timeout_rate: float
+    block_rate: float
     mean_terminal_time: float
     mean_mouse_return: float
     mouse_policy_loss: float
@@ -148,7 +148,7 @@ class SelfPlayTrainer:
                 print(
                     f"iter={iteration:03d} episodes={row.completed_episodes:4d} "
                     f"mouse_win={row.mouse_win_rate:.3f} "
-                    f"capture={row.capture_rate:.3f} timeout={row.timeout_rate:.3f} "
+                    f"capture={row.capture_rate:.3f} block={row.block_rate:.3f} "
                     f"r=[{row.radius_min:.2f},{row.radius_max:.2f}] "
                     f"angle={row.relative_angle_max:.2f} "
                     f"shape={row.shaping_multiplier:.2f} "
@@ -302,11 +302,11 @@ class SelfPlayTrainer:
         if count:
             mouse_win_rate = np.mean([item.winner == "mouse" for item in completed])
             capture_rate = np.mean([item.reason == 2 for item in completed])
-            timeout_rate = np.mean([item.reason == 3 for item in completed])
+            block_rate = np.mean([item.reason == 3 for item in completed])
             mean_time = np.mean([item.terminal_time for item in completed])
             mean_return = np.mean([item.shaped_mouse_return for item in completed])
         else:
-            mouse_win_rate = capture_rate = timeout_rate = mean_time = mean_return = 0.0
+            mouse_win_rate = capture_rate = block_rate = mean_time = mean_return = 0.0
         return TrainingRow(
             iteration=iteration,
             decision_transitions=transitions,
@@ -318,7 +318,7 @@ class SelfPlayTrainer:
             completed_episodes=count,
             mouse_win_rate=float(mouse_win_rate),
             capture_rate=float(capture_rate),
-            timeout_rate=float(timeout_rate),
+            block_rate=float(block_rate),
             mean_terminal_time=float(mean_time),
             mean_mouse_return=float(mean_return),
             mouse_policy_loss=mouse_metrics.policy_loss,

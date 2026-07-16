@@ -12,7 +12,9 @@ from mouse_cat.learning.config import SelfPlayConfig
 
 MOUSE_ESCAPED = 1
 MOUSE_CAPTURED = 2
-TIME_LIMIT = 3
+HORIZON_BLOCKED = 3
+# Backward-compatible name for external imports from the first learning build.
+TIME_LIMIT = HORIZON_BLOCKED
 
 
 def _wrap_angles(values: np.ndarray) -> np.ndarray:
@@ -48,8 +50,8 @@ class VectorStep:
 class VectorMouseCatEnv:
     """NumPy-vectorized training environment matching the M1 physics rules."""
 
-    mouse_observation_size = 7
-    cat_observation_size = 10
+    mouse_observation_size = 6
+    cat_observation_size = 9
     critic_state_size = 8
 
     def __init__(self, game: GameConfig, training: SelfPlayConfig) -> None:
@@ -62,6 +64,7 @@ class VectorMouseCatEnv:
         self.cat_angle = np.zeros(self.num_envs, dtype=np.float64)
         self.cat_angular_velocity = np.zeros(self.num_envs, dtype=np.float64)
         self.time = np.zeros(self.num_envs, dtype=np.float64)
+        self.horizon = np.zeros(self.num_envs, dtype=np.float64)
         self.decision_steps = np.zeros(self.num_envs, dtype=np.int32)
         self.episode_mouse_return = np.zeros(self.num_envs, dtype=np.float64)
         self.radius_min = training.start_radius_min
@@ -109,6 +112,11 @@ class VectorMouseCatEnv:
         self.cat_angle[indices] = _wrap_angles(angle + relative_angle)
         self.cat_angular_velocity[indices] = 0.0
         self.time[indices] = 0.0
+        self.horizon[indices] = self.rng.uniform(
+            self.training.training_horizon_min,
+            self.training.training_horizon_max,
+            size=indices.size,
+        )
         self.decision_steps[indices] = 0
         self.episode_mouse_return[indices] = 0.0
 
@@ -118,7 +126,9 @@ class VectorMouseCatEnv:
         mouse_velocity = self.mouse_velocity / self.game.mouse_max_speed
         cat_sin = np.sin(self.cat_angle)[:, None]
         cat_cos = np.cos(self.cat_angle)[:, None]
-        remaining = np.clip(1.0 - self.time / self.game.max_time, 0.0, 1.0)[:, None]
+        # Only the centralized critic receives hidden-horizon progress. Actors
+        # cannot observe either elapsed or remaining time.
+        remaining = np.clip(1.0 - self.time / self.horizon, 0.0, 1.0)[:, None]
         cat_omega = (
             self.cat_angular_velocity / self.game.cat_max_angular_speed
         )[:, None]
@@ -134,7 +144,7 @@ class VectorMouseCatEnv:
         relative_cos[center] = 0.0
 
         mouse_observation = np.concatenate(
-            (mouse_position, mouse_velocity, cat_sin, cat_cos, remaining), axis=1
+            (mouse_position, mouse_velocity, cat_sin, cat_cos), axis=1
         ).astype(np.float32)
         cat_observation = np.concatenate(
             (
@@ -145,7 +155,6 @@ class VectorMouseCatEnv:
                 relative_cos,
                 mouse_position,
                 mouse_velocity,
-                remaining,
             ),
             axis=1,
         ).astype(np.float32)
@@ -249,12 +258,12 @@ class VectorMouseCatEnv:
             surviving = indices[~crossed_local]
             if surviving.size:
                 self.time[surviving] += self.game.dt
-                timed_out = self.time[surviving] >= self.game.max_time - 1e-12
+                timed_out = self.time[surviving] >= self.horizon[surviving] - 1e-12
                 if np.any(timed_out):
                     timeout_indices = surviving[timed_out]
                     done[timeout_indices] = True
-                    reason[timeout_indices] = TIME_LIMIT
-                    mouse_reward[timeout_indices] = -1.0
+                    reason[timeout_indices] = HORIZON_BLOCKED
+                    mouse_reward[timeout_indices] = -self.training.block_reward
                     terminal_time[timeout_indices] = self.time[timeout_indices]
                     active[timeout_indices] = False
 

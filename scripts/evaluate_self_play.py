@@ -12,6 +12,7 @@ if str(SRC) not in sys.path:
 
 from mouse_cat.experiments.sweep import write_dataclass_csv
 from mouse_cat.learning.evaluation import evaluate_checkpoint
+from mouse_cat.render.learning import plot_horizon_evaluation
 
 
 def parse_args() -> argparse.Namespace:
@@ -21,7 +22,11 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         default=ROOT / "outputs" / "self_play" / "checkpoints" / "final.pt",
     )
-    parser.add_argument("--episodes", type=int, default=100)
+    parser.add_argument("--episodes", type=int, default=50)
+    parser.add_argument(
+        "--horizons", type=float, nargs="+", default=None,
+        help="hidden evaluation horizons; checkpoint defaults are used when omitted",
+    )
     parser.add_argument("--seed", type=int, default=20260716)
     parser.add_argument("--device", type=str, default="cpu")
     parser.add_argument(
@@ -39,17 +44,18 @@ def main() -> None:
         episodes=args.episodes,
         seed=args.seed,
         device=args.device,
+        horizons=None if args.horizons is None else tuple(args.horizons),
     )
     write_dataclass_csv(rows, args.output)
+    plot_horizon_evaluation(rows, output_path=args.output.with_suffix(".png"))
     for row in rows:
         print(
-            f"{row.mouse_policy:>10s} vs {row.cat_policy:<10s} "
-            f"mouse_win={row.mouse_win_rate:.3f} capture={row.capture_rate:.3f} "
-            f"timeout={row.timeout_rate:.3f} mean_t={row.mean_terminal_time:.3f}"
+            f"T={row.horizon:>5g} {row.mouse_policy:>10s} vs {row.cat_policy:<10s} "
+            f"escape={row.escape_rate:.3f} capture={row.capture_rate:.3f} "
+            f"block={row.block_rate:.3f}"
         )
     print(f"results: {args.output.resolve()}")
 
 
 if __name__ == "__main__":
     main()
-

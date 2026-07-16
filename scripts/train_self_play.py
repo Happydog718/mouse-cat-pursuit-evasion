@@ -16,7 +16,7 @@ from mouse_cat.learning.config import SelfPlayConfig
 from mouse_cat.learning.evaluation import evaluate_checkpoint
 from mouse_cat.learning.trainer import SelfPlayTrainer
 from mouse_cat.experiments.sweep import write_dataclass_csv
-from mouse_cat.render.learning import plot_training_history
+from mouse_cat.render.learning import plot_horizon_evaluation, plot_training_history
 
 
 def parse_args() -> argparse.Namespace:
@@ -57,11 +57,14 @@ def main() -> None:
         device="cpu",
     )
     write_dataclass_csv(evaluation, args.output_dir / "evaluation.csv")
+    plot_horizon_evaluation(
+        evaluation, output_path=args.output_dir / "horizon_evaluation.png"
+    )
     for row in evaluation:
         print(
-            f"eval {row.mouse_policy} vs {row.cat_policy}: "
-            f"mouse_win={row.mouse_win_rate:.3f} capture={row.capture_rate:.3f} "
-            f"timeout={row.timeout_rate:.3f}",
+            f"eval T={row.horizon:g} {row.mouse_policy} vs {row.cat_policy}: "
+            f"escape={row.escape_rate:.3f} capture={row.capture_rate:.3f} "
+            f"block={row.block_rate:.3f}",
             flush=True,
         )
     print(f"checkpoint: {checkpoint.resolve()}")

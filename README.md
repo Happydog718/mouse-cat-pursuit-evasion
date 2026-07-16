@@ -1,6 +1,6 @@
 # Mouse and Cat
 
-A deterministic first-stage simulator for the circular-pool mouse-and-cat
+A simulator and PPO self-play baseline for the circular-pool mouse-and-cat
 pursuit-evasion game.
 
 The current M1 implementation includes:
@@ -8,15 +8,15 @@ The current M1 implementation includes:
 - Cartesian, acceleration-limited mouse dynamics;
 - cat motion restricted to the circular boundary;
 - continuous within-step shore-contact interpolation;
-- finite angular capture radius and finite episode deadline;
+- finite angular capture radius and continuous boundary events;
 - immutable full-state observations;
 - radial/orbit-dash mouse baselines;
 - current-angle and velocity-ray intercept cat baselines;
 - deterministic episode traces and trajectory diagnostics.
 
-Stamina, burst modes, delayed observations, belief estimation, and RL adapters
-are intentionally deferred until the classical deterministic environment is
-validated.
+Stamina, burst modes, delayed observations, and belief estimation remain later
+milestones. The current learning baseline addresses the no-delay classical
+game with continuous actions.
 
 ## Run one episode
 
@@ -90,7 +90,7 @@ or switching rules.
 
 ```powershell
 D:\ANACONDA\envs\py310\python.exe scripts\train_self_play.py `
-  --output-dir outputs\self_play_relative
+  --output-dir outputs\self_play_hidden
 ```
 
 Training uses 64 parallel NumPy environments and PPO on the configured CUDA
@@ -100,23 +100,40 @@ tracking potential differences are early auxiliary rewards; both anneal to
 zero at the end of the curriculum, so the final 30 iterations use terminal
 win/loss reward only.
 
+The training deadline is deliberately hidden from both actors. Each vector
+environment samples a private horizon uniformly from 72 to 120 time units;
+actors receive no clock or remaining-time feature. Reaching shore gives the
+mouse `+1`, capture gives the cat `+1`, and remaining blocked until the hidden
+horizon gives the cat only `+0.5`. Thus delaying is useful but is not made
+equivalent to capture. The centralized critics may see horizon progress to
+reduce value-estimation variance, but it cannot affect actions at inference.
+
 Important learning artifacts are:
 
 ```text
-outputs/self_play_relative/training.csv
-outputs/self_play_relative/training.png
-outputs/self_play_relative/evaluation.csv
-outputs/self_play_relative/checkpoints/final.pt
+outputs/self_play_hidden/training.csv
+outputs/self_play_hidden/training.png
+outputs/self_play_hidden/evaluation.csv
+outputs/self_play_hidden/horizon_evaluation.png
+outputs/self_play_hidden/checkpoints/final.pt
 ```
 
 Evaluate or render the final checkpoint with:
 
 ```powershell
 D:\ANACONDA\envs\py310\python.exe scripts\evaluate_self_play.py `
-  --checkpoint outputs\self_play_relative\checkpoints\final.pt
+  --checkpoint outputs\self_play_hidden\checkpoints\final.pt `
+  --horizons 48 96 192
 
-D:\ANACONDA\envs\py310\python.exe scripts\render_learned_match.py
+D:\ANACONDA\envs\py310\python.exe scripts\render_learned_match.py `
+  --checkpoint outputs\self_play_hidden\checkpoints\final.pt `
+  --horizon 96
 ```
+
+Evaluation reports `escape`, `capture`, and `block` separately at several
+hidden horizons. A block is evidence that the cat delayed the tested mouse for
+that long, not a proof that escape is impossible. Comparing horizons reveals
+how many short-horizon blocks later resolve into escapes or captures.
 
 The current system is simultaneous self-play against the latest opponent.
 Checkpoint files are saved, but historical-opponent sampling and recurrent

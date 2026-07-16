@@ -19,8 +19,8 @@ class SelfPlayConfig:
     ppo_epochs: int = 4
     minibatch_size: int = 2048
     learning_rate: float = 3e-4
-    gamma: float = 0.995
-    gae_lambda: float = 0.95
+    gamma: float = 0.9995
+    gae_lambda: float = 0.97
     clip_ratio: float = 0.2
     value_coefficient: float = 0.5
     entropy_coefficient: float = 0.01
@@ -30,6 +30,9 @@ class SelfPlayConfig:
     initial_log_std: float = -0.35
     progress_reward_scale: float = 0.05
     cat_tracking_reward_scale: float = 0.50
+    training_horizon_min: float = 72.0
+    training_horizon_max: float = 120.0
+    block_reward: float = 0.50
     curriculum_iterations: int = 70
     start_radius_min: float = 0.45
     start_radius_max: float = 0.80
@@ -39,7 +42,8 @@ class SelfPlayConfig:
     final_relative_angle_max: float = math.pi
     log_interval: int = 1
     checkpoint_interval: int = 10
-    evaluation_episodes: int = 100
+    evaluation_episodes: int = 50
+    evaluation_horizons: tuple[float, ...] = (48.0, 96.0, 192.0)
 
     def __post_init__(self) -> None:
         positive_ints = (
@@ -84,6 +88,14 @@ class SelfPlayConfig:
             or self.cat_tracking_reward_scale < 0
         ):
             raise ValueError("reward and entropy coefficients must be nonnegative")
+        if not 0 < self.training_horizon_min <= self.training_horizon_max:
+            raise ValueError("training horizons must satisfy 0 < min <= max")
+        if not 0 < self.block_reward <= 1:
+            raise ValueError("block_reward must lie in (0, 1]")
+        if not self.evaluation_horizons or any(
+            value <= 0 for value in self.evaluation_horizons
+        ):
+            raise ValueError("evaluation_horizons must contain positive values")
         for minimum, maximum, label in (
             (self.start_radius_min, self.start_radius_max, "start"),
             (self.final_radius_min, self.final_radius_max, "final"),
@@ -97,7 +109,12 @@ class SelfPlayConfig:
 
     @classmethod
     def from_mapping(cls, values: Mapping[str, Any]) -> "SelfPlayConfig":
-        return cls(**dict(values))
+        data = dict(values)
+        if "evaluation_horizons" in data:
+            data["evaluation_horizons"] = tuple(
+                float(value) for value in data["evaluation_horizons"]
+            )
+        return cls(**data)
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "SelfPlayConfig":

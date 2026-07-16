@@ -17,16 +17,18 @@ from mouse_cat.learning.policies import LearnedCatPolicy, LearnedMousePolicy
 
 @dataclass(frozen=True, slots=True)
 class EvaluationRow:
+    horizon: float
     mouse_policy: str
     cat_policy: str
     episodes: int
-    mouse_wins: int
+    escapes: int
     captures: int
-    timeouts: int
-    mouse_win_rate: float
+    blocks: int
+    escape_rate: float
     capture_rate: float
-    timeout_rate: float
-    mean_terminal_time: float
+    block_rate: float
+    mean_escape_time: float | None
+    mean_capture_time: float | None
 
 
 def evaluate_checkpoint(
@@ -35,6 +37,7 @@ def evaluate_checkpoint(
     episodes: int,
     seed: int,
     device: str | torch.device = "cpu",
+    horizons: tuple[float, ...] | None = None,
 ) -> tuple[list[EvaluationRow], GameConfig]:
     game, training, mouse_model, cat_model, _ = load_checkpoint_models(
         checkpoint_path, device=device
@@ -45,6 +48,7 @@ def evaluate_checkpoint(
         ("orbit-dash", "learned"),
         ("orbit-dash", "intercept"),
     )
+    selected_horizons = horizons or training.evaluation_horizons
     rows = [
         _evaluate_matchup(
             game,
@@ -56,7 +60,9 @@ def evaluate_checkpoint(
             seed + 1000 * index,
             device,
             training.action_repeat,
+            horizon,
         )
+        for horizon in selected_horizons
         for index, (mouse_name, cat_name) in enumerate(matchups)
     ]
     return rows, game
@@ -72,6 +78,7 @@ def _evaluate_matchup(
     seed: int,
     device: str | torch.device,
     action_repeat: int,
+    horizon: float,
 ) -> EvaluationRow:
     rng = np.random.default_rng(seed)
     winners: list[str] = []
@@ -84,6 +91,7 @@ def _evaluate_matchup(
         cat_angle = float(rng.uniform(-math.pi, math.pi))
         config = replace(
             base,
+            max_time=horizon,
             initial_mouse_position=(
                 radius * math.cos(mouse_angle),
                 radius * math.sin(mouse_angle),
@@ -115,18 +123,26 @@ def _evaluate_matchup(
         reasons.append(result.reason.value)
         terminal_times.append(result.terminal_time)
 
-    mouse_wins = sum(winner == "mouse" for winner in winners)
+    escapes = sum(winner == "mouse" for winner in winners)
     captures = sum(reason == "mouse_captured" for reason in reasons)
-    timeouts = sum(reason == "time_limit" for reason in reasons)
+    blocks = sum(reason == "time_limit" for reason in reasons)
+    escape_times = [
+        time for time, reason in zip(terminal_times, reasons) if reason == "mouse_escaped"
+    ]
+    capture_times = [
+        time for time, reason in zip(terminal_times, reasons) if reason == "mouse_captured"
+    ]
     return EvaluationRow(
+        horizon=horizon,
         mouse_policy=mouse_name,
         cat_policy=cat_name,
         episodes=episodes,
-        mouse_wins=mouse_wins,
+        escapes=escapes,
         captures=captures,
-        timeouts=timeouts,
-        mouse_win_rate=mouse_wins / episodes,
+        blocks=blocks,
+        escape_rate=escapes / episodes,
         capture_rate=captures / episodes,
-        timeout_rate=timeouts / episodes,
-        mean_terminal_time=float(np.mean(terminal_times)),
+        block_rate=blocks / episodes,
+        mean_escape_time=float(np.mean(escape_times)) if escape_times else None,
+        mean_capture_time=float(np.mean(capture_times)) if capture_times else None,
     )
