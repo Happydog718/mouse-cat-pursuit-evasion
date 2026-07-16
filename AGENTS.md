@@ -1,0 +1,270 @@
+# Mouse and Cat Project Guide
+
+This file is the compact source of truth for agents and developers working in
+this repository. Read it before exploring the codebase. Open implementation
+files only when they are relevant to the current task, and update this guide
+whenever architecture, rules, or milestone status changes.
+
+## 1. Project objective
+
+Build an analyzable and reproducible simulation of a mouse escaping from a
+circular pool while a cat moves along the boundary to intercept it.
+
+The full problem is a finite-horizon, zero-sum, partially observable hybrid
+pursuit-evasion game with:
+
+- continuous two-dimensional mouse motion inside a disk;
+- one-dimensional cat motion along the circular boundary;
+- mouse stamina depletion and recovery;
+- a cat burst, weakness, and cooldown mode machine;
+- asymmetric perception/decision delays;
+- finite capture radius and a finite game deadline.
+
+The scientific goal is to measure how stamina, burst timing, and asymmetric
+delay change the classical game's critical speed ratio, winning regions, and
+optimal switching behavior.
+
+## 2. Canonical game rules
+
+- Pool radius: `R`.
+- Mouse state uses Cartesian coordinates. Polar angle is derived only when it
+  is physically meaningful; it is never used as the mouse's base dynamics.
+- The mouse reaches shore at its first continuous-time intersection with
+  `||position|| = R`.
+- Capture occurs if the cat is within angular capture radius `delta` at the
+  interpolated shore-contact time.
+- Failure to reach shore before `T_max` counts as mouse failure.
+- Each player knows its own current state and the public game parameters.
+- A player sees delayed opponent history and does not know the opponent's
+  controls during the unobserved interval.
+- The simulator owns true state. Policies receive observations only and must
+  never read true opponent state.
+
+### Mouse model
+
+Default form:
+
+```text
+position_dot = velocity
+velocity_dot = acceleration
+||velocity|| <= max_speed(stamina)
+||acceleration|| <= max_acceleration
+```
+
+Stamina includes recovery, nonlinear speed cost, and acceleration/turning
+cost. This prevents free high-frequency direction changes near the center.
+
+### Cat model
+
+The cat state is `(angle, angular_velocity, mode, mode_timer)`. Modes are:
+
+```text
+NORMAL -> BURST -> WEAK -> COOLDOWN -> NORMAL
+```
+
+The first minimal version may allow only one burst per episode.
+
+### Center-point invariant
+
+The apparent infinite angular velocity as `r -> 0` is a polar-coordinate
+artifact. Do not add an artificial forbidden region around the center. Use
+Cartesian dynamics, finite acceleration/turning cost, and reachable-shore
+reasoning instead of tracking instantaneous mouse angle near the center.
+
+## 3. Architecture and dependency direction
+
+Target package layout:
+
+```text
+mouse_and_cat/
+|-- AGENTS.md
+|-- README.md
+|-- pyproject.toml
+|-- configs/
+|   |-- base.yaml
+|   |-- no_delay.yaml
+|   |-- burst_only.yaml
+|   `-- full_game.yaml
+|-- src/mouse_cat/
+|   |-- core/          # config, state, action, geometry, results
+|   |-- dynamics/      # mouse, stamina, cat, burst, integration
+|   |-- observation/   # history, delayed observation, noise, reachability
+|   |-- env/           # simulator, termination, rewards, RL adapters
+|   |-- policies/      # heuristic, robust, MPC, and learned policies
+|   |-- render/        # plots, animations, diagnostics
+|   `-- experiments/   # matches, parameter sweeps, metrics
+|-- scripts/           # thin command-line entry points
+`-- tests/             # unit, integration, regression tests
+```
+
+Dependency direction:
+
+```text
+core <- dynamics <- env
+core <- observation <- env
+env <- policies only through interfaces supplied by experiment runners
+render and experiments may depend on all public interfaces
+RL libraries belong in adapters/training code, never in core dynamics
+```
+
+Important separation:
+
+1. `dynamics` advances true physical state.
+2. `observation` determines what each player can see.
+3. `policies` turn observations into actions.
+4. `env` coordinates steps, events, termination, and rewards.
+5. `experiments` run comparisons and store reproducible results.
+
+Belief estimation belongs to a policy or estimator, not to true physics.
+
+## 4. Core interfaces
+
+Expected data objects:
+
+```text
+MouseState(position, velocity, stamina)
+CatState(angle, angular_velocity, mode, mode_time_remaining, burst_available)
+GameState(time, mouse, cat, terminated)
+MouseAction(acceleration)
+CatAction(angular_velocity, activate_burst)
+```
+
+Expected policy interface:
+
+```python
+class Policy:
+    def reset(self, seed: int) -> None: ...
+    def act(self, observation): ...
+```
+
+State/action objects should be typed and preferably immutable. NumPy arrays
+must not be shared in a way that lets policies mutate simulator state.
+
+## 5. Simulation step contract
+
+Every environment step follows this order:
+
+1. Obtain actions from the current player observations.
+2. Validate and clip actions; record any clipping.
+3. Process cat burst activation and mode transitions.
+4. Integrate cat and mouse dynamics over the physics interval.
+5. Update stamina consistently with the integrated motion.
+6. Detect whether the mouse crossed the circular boundary within the step.
+7. Interpolate the first contact time and position.
+8. Evaluate capture at that same interpolated time.
+9. Append true state to the history buffer.
+10. Generate delayed observations for the next decision.
+11. Compute reward, termination reason, and replay diagnostics.
+
+Do not determine capture only at discrete step endpoints.
+
+If delay is not an integer multiple of `dt`, interpolate historical states.
+Interpolate angles on the circle, never linearly across the `-pi/pi` branch.
+
+## 6. Reproducibility and diagnostics
+
+- All randomness is supplied by explicit seeded generators.
+- A fixed configuration and seed must reproduce an episode exactly.
+- Store true states, observations delivered to both players, actions, stamina,
+  cat modes, rewards, and termination events in episode replays.
+- Prefer normalized units with `R = 1`; retain configurable physical scales.
+- Configuration files define experimental parameters. Avoid hidden constants.
+- Baseline comparisons use terminal win/loss as the primary metric. Dense RL
+  shaping rewards must be reported separately because they may change policy.
+
+## 7. Required tests and invariants
+
+Before adding learning algorithms, cover these behaviors:
+
+- circular distance is symmetric and wrap-safe;
+- mouse speed, acceleration, and stamina remain within bounds;
+- cat mode transitions and timers are deterministic;
+- delay buffers return the correct past state and interpolate correctly;
+- boundary contact is detected inside a time step;
+- capture uses cat position at contact time, not at step end;
+- no NaN or undefined angle is produced at the pool center;
+- policies cannot mutate true state through observations;
+- identical seeds produce identical replay data;
+- decreasing `dt` produces convergent baseline outcomes near ordinary cases.
+
+## 8. Development roadmap
+
+Current status (2026-07-16): M0 and the first M1 implementation are complete.
+The repository has typed immutable state/action objects, deterministic
+acceleration-limited dynamics, continuous shore-contact interpolation,
+full-observation baselines, episode traces, plotting, and standard-library
+tests. Stamina, burst modes, observation delay, and RL adapters are not yet
+implemented.
+
+### M0 - Repository foundation
+
+- Create package metadata, configuration loading, and test setup.
+- Define typed state, action, result, and policy interfaces.
+
+### M1 - Classical deterministic game
+
+- Constant-speed or acceleration-limited motion without stamina or delay.
+- Continuous boundary-event detection and finite capture radius.
+- Radial/orbit-dash mouse baselines and angle/intercept cat baselines.
+- Trajectory plots and deterministic regression tests.
+
+### M2 - Resource mechanics
+
+- Add mouse stamina and cat burst state machine independently.
+- Verify each mechanic against no-resource baselines.
+- Sweep speed ratios, burst duration, and weakness duration.
+
+### M3 - Asymmetric delayed observation
+
+- Add history buffers, independent delays, and optional noise.
+- Compare naive delayed-angle, extrapolation, and reachable-set strategies.
+- Test whether apparent deception survives robust cat policies.
+
+### M4 - RL adapters and self-play
+
+- Add standard single-agent and multi-agent adapters without changing core.
+- Start with recurrent policies because observations are delayed.
+- Maintain a historical opponent population to reduce cycling/forgetting.
+
+### M5 - Scientific analysis
+
+- Produce winning-region and phase-diagram sweeps.
+- Estimate critical speed ratios and switching thresholds.
+- Run ablations for stamina, burst, delay asymmetry, noise, and policy memory.
+
+## 9. Runtime environment
+
+Primary Python environment:
+
+```text
+D:\ANACONDA\envs\py310\python.exe
+Python 3.10.19
+```
+
+Verified core packages include NumPy, SciPy, Matplotlib, Pandas, PyYAML,
+PyTorch 2.8 with CUDA 12.8, Ray, TensorBoard, OpenCV, JupyterLab, and tqdm.
+The NVIDIA GeForce RTX 4060 Laptop GPU passed a CUDA tensor smoke test.
+
+Packages known to be absent at the time this guide was created include
+`pytest`, `gymnasium`, `pettingzoo`, and `stable-baselines3`. Install them only
+when their milestone requires them, and record dependencies in
+`pyproject.toml` rather than relying on undocumented environment state.
+
+Use the absolute interpreter path for automated commands so execution does not
+depend on shell activation.
+
+## 10. Efficient reading order
+
+For future tasks, use this order and stop as soon as enough context is known:
+
+1. Read this file.
+2. Read `README.md` for user-facing commands and current results, if present.
+3. Inspect `git status` and a shallow file listing.
+4. Open only the relevant public interfaces in `core/` and `env/`.
+5. Open the specific implementation and corresponding tests being changed.
+6. Avoid reading generated results, replay logs, checkpoints, or whole source
+   trees unless the task explicitly requires them.
+
+When completing a milestone or changing a rule, update sections 2, 3, 7, and
+8 as appropriate. Keep this file concise; link to focused design documents if
+details eventually outgrow this guide.
