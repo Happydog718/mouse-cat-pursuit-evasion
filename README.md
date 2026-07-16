@@ -164,3 +164,19 @@ The current system is simultaneous self-play against the latest opponent.
 Checkpoint files are saved, but historical-opponent sampling is now the next
 priority because of the measured seed instability. Recurrent policies remain
 a later milestone.
+
+### Discount-factor ablation
+
+The five-seed `gamma = 1.0` experiment is reproducible with
+`configs/self_play_gamma1.yaml`. It changed no other learning parameter. At
+horizon 192, learned-vs-learned escape fell from `64.8% +/- 26.2%` to
+`49.2% +/- 37.1%`, while block rose from `22.0% +/- 30.2%` to
+`33.2% +/- 46.1%`. Against the fixed intercept cat, block rose from
+`1.6% +/- 2.2%` to `18.0% +/- 40.2%`. Therefore `gamma = 1.0` is retained as
+an ablation config but is not the default; `configs/self_play.yaml` remains at
+the better validated `gamma = 0.9995`.
+
+GAE still uses `lambda = 0.97` and 256-step rollouts, so changing gamma alone
+does not provide full-episode Monte Carlo credit assignment. The result is
+consistent with increased value-target variance without reliable removal of
+the looping attractor.

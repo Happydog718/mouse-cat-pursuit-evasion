@@ -253,6 +253,11 @@ be described as an optimal game value or equilibrium.
   The general-sum reward helps but simultaneous latest-opponent self-play still
   has distinct decisive and looping attractors. Do not report the best seed as
   the expected result.
+- A controlled five-seed `gamma = 1.0` ablation performed worse: horizon-192
+  learned-vs-learned escape `49.2% +/- 37.1%`, block `33.2% +/- 46.1%`, and
+  fixed-intercept block `18.0% +/- 40.2%`. Keep `gamma = 0.9995` as the default;
+  `configs/self_play_gamma1.yaml` preserves the rejected ablation. GAE lambda
+  and rollout truncation still limit full-episode credit assignment.
 - Next: maintain a historical opponent population to reduce cycling/forgetting.
 - Add recurrent policies when delayed observations are introduced.
 - Add standard external RL adapters only if interoperability is needed.

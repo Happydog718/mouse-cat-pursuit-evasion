@@ -25,6 +25,11 @@ from mouse_cat.experiments.seed_summary import (
 
 
 class LearningTests(unittest.TestCase):
+    def test_gamma_one_ablation_is_separate_from_default(self) -> None:
+        self.assertAlmostEqual(SelfPlayConfig().gamma, 0.9995)
+        ablation = SelfPlayConfig.from_yaml("configs/self_play_gamma1.yaml")
+        self.assertEqual(ablation.gamma, 1.0)
+
     def test_seed_evaluation_summary_uses_sample_standard_deviation(self) -> None:
         rows = [
             SeedEvaluationRow(seed, 96.0, "learned", "learned", 50, rate, 0.1, 0.9 - rate)

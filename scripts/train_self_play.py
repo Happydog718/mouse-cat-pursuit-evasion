@@ -29,6 +29,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--device", type=str, default=None)
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--evaluation-episodes", type=int, default=None)
+    parser.add_argument(
+        "--skip-evaluation",
+        action="store_true",
+        help="train and save checkpoints without running the scalar evaluation suite",
+    )
     return parser.parse_args()
 
 
@@ -58,6 +63,9 @@ def main() -> None:
     rows = trainer.train()
     plot_training_history(rows, output_path=args.output_dir / "training.png")
     checkpoint = args.output_dir / "checkpoints" / "final.pt"
+    if args.skip_evaluation:
+        print(f"checkpoint: {checkpoint.resolve()}")
+        return
     evaluation, _ = evaluate_checkpoint(
         checkpoint,
         episodes=training.evaluation_episodes,
