@@ -137,11 +137,30 @@ hidden horizons. A block is evidence that the cat delayed the tested mouse for
 that long, not a proof that escape is impossible. Comparing horizons reveals
 how many short-horizon blocks later resolve into escapes or captures.
 
-The first general-sum run reached `76% / 84% / 90%` learned-mouse escape
-rates against the learned cat at horizons `48 / 96 / 192`; block rates were
-`14% / 6% / 0%`. These are seeded policy-evaluation results from one training
-run, not an equilibrium estimate.
+For seed validation, train additional runs with `--seed`, then aggregate them:
+
+```powershell
+D:\ANACONDA\envs\py310\python.exe scripts\train_self_play.py `
+  --seed 20260717 `
+  --output-dir outputs\self_play_general_sum_seed_20260717
+
+D:\ANACONDA\envs\py310\python.exe scripts\summarize_self_play_seeds.py `
+  outputs\self_play_general_sum `
+  outputs\self_play_general_sum_seed_20260717 `
+  --output-dir outputs\self_play_seed_validation
+```
+
+Across seeds `20260716--20260720`, all policies were reevaluated on the same
+50-episode test set (`evaluation_seed = 20760716`). At horizon 192, learned-vs-
+learned mean escape was `64.8% +/- 26.2%`, capture `13.2% +/- 15.1%`, and block
+`22.0% +/- 30.2%` (sample standard deviation across training seeds). Three of
+five seeds had zero block while two retained more than 50% block, so the reward
+change helps but does not reliably eliminate the looping attractor. Against
+the fixed intercept cat, horizon-192 escape was `71.6% +/- 14.4%` and block was
+only `1.6% +/- 2.2%`, indicating that simultaneous opponent learning is a
+major source of instability.
 
 The current system is simultaneous self-play against the latest opponent.
-Checkpoint files are saved, but historical-opponent sampling and recurrent
-policies are later milestones.
+Checkpoint files are saved, but historical-opponent sampling is now the next
+priority because of the measured seed instability. Recurrent policies remain
+a later milestone.

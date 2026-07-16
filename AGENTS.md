@@ -246,11 +246,13 @@ be described as an optimal game value or equilibrium.
 - Completed: no-delay continuous-action PPO self-play and checkpointing.
 - Completed: hidden 72--120 training horizons and evaluation at 48/96/192;
   actors and critics cannot condition on the deadline.
-- The first zero-sum long-horizon run learned a looping mouse policy. The
-  general-sum reward run reduced learned-vs-learned block rate from 50% to 0%
-  at horizon 192 and raised escape rate from 44% to 90% for the same 50-episode
-  evaluation design. This is a single seeded run, not an equilibrium estimate;
-  long episodes still make terminal samples sparse.
+- Five-seed validation (`20260716--20260720`) on one common evaluation seed
+  found horizon-192 learned-vs-learned escape `64.8% +/- 26.2%` and block
+  `22.0% +/- 30.2%`. Three seeds reached zero block; two retained more than
+  50% block. Against the fixed intercept cat, block was only `1.6% +/- 2.2%`.
+  The general-sum reward helps but simultaneous latest-opponent self-play still
+  has distinct decisive and looping attractors. Do not report the best seed as
+  the expected result.
 - Next: maintain a historical opponent population to reduce cycling/forgetting.
 - Add recurrent policies when delayed observations are introduced.
 - Add standard external RL adapters only if interoperability is needed.

@@ -18,9 +18,25 @@ from mouse_cat.learning.vector_env import (
     MOUSE_ESCAPED,
     VectorMouseCatEnv,
 )
+from mouse_cat.experiments.seed_summary import (
+    SeedEvaluationRow,
+    summarize_seed_evaluations,
+)
 
 
 class LearningTests(unittest.TestCase):
+    def test_seed_evaluation_summary_uses_sample_standard_deviation(self) -> None:
+        rows = [
+            SeedEvaluationRow(seed, 96.0, "learned", "learned", 50, rate, 0.1, 0.9 - rate)
+            for seed, rate in ((1, 0.6), (2, 0.8))
+        ]
+        summary = summarize_seed_evaluations(rows)
+        self.assertEqual(len(summary), 1)
+        self.assertEqual(summary[0].seeds, 2)
+        self.assertEqual(summary[0].total_episodes, 100)
+        self.assertAlmostEqual(summary[0].mean_escape_rate, 0.7)
+        self.assertAlmostEqual(summary[0].std_escape_rate, math.sqrt(0.02))
+
     def test_vector_environment_observations_and_escape_reward(self) -> None:
         game = GameConfig(
             radius=1.0,

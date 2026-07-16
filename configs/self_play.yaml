@@ -45,3 +45,5 @@ log_interval: 1
 checkpoint_interval: 10
 evaluation_episodes: 50
 evaluation_horizons: [48.0, 96.0, 192.0]
+# Fixed across training seeds so policy variance is not mixed with test sampling.
+evaluation_seed: 20760716

@@ -50,6 +50,7 @@ class SelfPlayConfig:
     checkpoint_interval: int = 10
     evaluation_episodes: int = 50
     evaluation_horizons: tuple[float, ...] = (48.0, 96.0, 192.0)
+    evaluation_seed: int = 20760716
 
     def __post_init__(self) -> None:
         positive_ints = (
@@ -68,6 +69,8 @@ class SelfPlayConfig:
         for name in positive_ints:
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be positive")
+        if self.evaluation_seed < 0:
+            raise ValueError("evaluation_seed must be nonnegative")
         bounded = {
             "gamma": self.gamma,
             "gae_lambda": self.gae_lambda,
