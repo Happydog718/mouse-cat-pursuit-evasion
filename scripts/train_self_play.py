@@ -27,6 +27,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--iterations", type=int, default=None)
     parser.add_argument("--num-envs", type=int, default=None)
     parser.add_argument("--device", type=str, default=None)
+    parser.add_argument("--evaluation-episodes", type=int, default=None)
     return parser.parse_args()
 
 
@@ -35,7 +36,7 @@ def main() -> None:
     game = GameConfig.from_yaml(args.base_config)
     training = SelfPlayConfig.from_yaml(args.training_config)
     overrides = {}
-    for name in ("iterations", "num_envs", "device"):
+    for name in ("iterations", "num_envs", "device", "evaluation_episodes"):
         value = getattr(args, name)
         if value is not None:
             overrides[name] = value

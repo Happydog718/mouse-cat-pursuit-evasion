@@ -12,11 +12,16 @@ from mouse_cat.learning.config import SelfPlayConfig
 from mouse_cat.learning.models import ActorCritic
 from mouse_cat.learning.ppo import generalized_advantage_estimate
 from mouse_cat.learning.trainer import SelfPlayTrainer
-from mouse_cat.learning.vector_env import MOUSE_ESCAPED, VectorMouseCatEnv
+from mouse_cat.learning.vector_env import (
+    HORIZON_BLOCKED,
+    MOUSE_CAPTURED,
+    MOUSE_ESCAPED,
+    VectorMouseCatEnv,
+)
 
 
 class LearningTests(unittest.TestCase):
-    def test_vector_environment_observations_and_zero_sum_reward(self) -> None:
+    def test_vector_environment_observations_and_escape_reward(self) -> None:
         game = GameConfig(
             radius=1.0,
             dt=1.0,
@@ -37,6 +42,7 @@ class LearningTests(unittest.TestCase):
             curriculum_iterations=1,
             evaluation_episodes=1,
             progress_reward_scale=0.0,
+            mouse_time_cost_rate=0.0,
         )
         env = VectorMouseCatEnv(game, training)
         env.mouse_position[0] = (0.9, 0.0)
@@ -46,7 +52,7 @@ class LearningTests(unittest.TestCase):
         mouse_obs, cat_obs, state = env.observations()
         self.assertEqual(mouse_obs.shape, (1, 6))
         self.assertEqual(cat_obs.shape, (1, 9))
-        self.assertEqual(state.shape, (1, 8))
+        self.assertEqual(state.shape, (1, 7))
 
         output = env.step(np.zeros((1, 2)), np.zeros((1, 1)))
         self.assertTrue(output.done[0])
@@ -55,7 +61,7 @@ class LearningTests(unittest.TestCase):
         self.assertEqual(output.completed[0].reason, MOUSE_ESCAPED)
         self.assertAlmostEqual(output.completed[0].terminal_time, 0.5)
 
-    def test_hidden_horizon_is_absent_from_actors_and_has_partial_reward(self) -> None:
+    def test_hidden_horizon_is_absent_from_all_network_inputs(self) -> None:
         game = GameConfig(dt=1.0, max_time=3.0)
         training = SelfPlayConfig(
             device="cpu",
@@ -69,7 +75,9 @@ class LearningTests(unittest.TestCase):
             evaluation_episodes=1,
             training_horizon_min=2.0,
             training_horizon_max=2.0,
-            block_reward=0.5,
+            mouse_block_penalty=1.0,
+            cat_block_reward=0.0,
+            mouse_time_cost_rate=0.1,
             progress_reward_scale=0.0,
             cat_tracking_reward_scale=0.0,
         )
@@ -79,17 +87,50 @@ class LearningTests(unittest.TestCase):
         mouse_after, cat_after, critic_after = env.observations()
         np.testing.assert_array_equal(mouse_before, mouse_after)
         np.testing.assert_array_equal(cat_before, cat_after)
-        self.assertFalse(np.array_equal(critic_before, critic_after))
+        np.testing.assert_array_equal(critic_before, critic_after)
 
         output = env.step(np.zeros((1, 2)), np.zeros((1, 1)))
         self.assertTrue(output.done[0])
-        self.assertAlmostEqual(output.mouse_reward[0], -0.5)
-        self.assertAlmostEqual(output.cat_reward[0], 0.5)
+        self.assertEqual(output.completed[0].reason, HORIZON_BLOCKED)
+        self.assertEqual(output.completed[0].winner, "none")
+        self.assertAlmostEqual(output.mouse_reward[0], -1.1)
+        self.assertAlmostEqual(output.cat_reward[0], 0.0)
+
+    def test_capture_and_waiting_rewards_are_not_mirrored(self) -> None:
+        game = GameConfig(
+            dt=1.0,
+            capture_angle=0.05,
+            mouse_max_speed=1.0,
+            mouse_max_acceleration=2.0,
+        )
+        training = SelfPlayConfig(
+            device="cpu",
+            num_envs=1,
+            action_repeat=1,
+            rollout_steps=2,
+            iterations=1,
+            ppo_epochs=1,
+            minibatch_size=2,
+            curriculum_iterations=1,
+            evaluation_episodes=1,
+            progress_reward_scale=0.0,
+            cat_tracking_reward_scale=0.0,
+            mouse_capture_penalty=1.1,
+            mouse_time_cost_rate=0.1,
+        )
+        env = VectorMouseCatEnv(game, training)
+        env.mouse_position[0] = (0.9, 0.0)
+        env.mouse_velocity[0] = (0.2, 0.0)
+        env.cat_angle[0] = 0.0
+        output = env.step(np.zeros((1, 2)), np.zeros((1, 1)))
+        self.assertEqual(output.completed[0].reason, MOUSE_CAPTURED)
+        self.assertAlmostEqual(output.mouse_reward[0], -1.15)
+        self.assertAlmostEqual(output.cat_reward[0], 1.0)
 
     def test_actor_critic_action_and_value_shapes(self) -> None:
-        model = ActorCritic(7, 8, 2, 32, -0.5)
+        model = ActorCritic(7, 7, 2, 32, -0.5)
         observation = torch.zeros((5, 7))
-        state = torch.zeros((5, 8))
+        state = torch.zeros((5, 7))
         action, log_probability, value = model.act(observation, state)
         self.assertEqual(action.shape, (5, 2))
         self.assertEqual(log_probability.shape, (5,))

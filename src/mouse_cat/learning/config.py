@@ -32,7 +32,13 @@ class SelfPlayConfig:
     cat_tracking_reward_scale: float = 0.50
     training_horizon_min: float = 72.0
     training_horizon_max: float = 120.0
-    block_reward: float = 0.50
+    mouse_escape_reward: float = 1.0
+    mouse_capture_penalty: float = 1.10
+    mouse_block_penalty: float = 1.0
+    cat_capture_reward: float = 1.0
+    cat_escape_penalty: float = 1.0
+    cat_block_reward: float = 0.0
+    mouse_time_cost_rate: float = 0.0005
     curriculum_iterations: int = 70
     start_radius_min: float = 0.45
     start_radius_max: float = 0.80
@@ -90,8 +96,20 @@ class SelfPlayConfig:
             raise ValueError("reward and entropy coefficients must be nonnegative")
         if not 0 < self.training_horizon_min <= self.training_horizon_max:
             raise ValueError("training horizons must satisfy 0 < min <= max")
-        if not 0 < self.block_reward <= 1:
-            raise ValueError("block_reward must lie in (0, 1]")
+        for name in (
+            "mouse_escape_reward",
+            "mouse_capture_penalty",
+            "mouse_block_penalty",
+            "cat_capture_reward",
+            "cat_escape_penalty",
+        ):
+            value = getattr(self, name)
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{name} must be positive and finite")
+        for name in ("cat_block_reward", "mouse_time_cost_rate"):
+            value = getattr(self, name)
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be nonnegative and finite")
         if not self.evaluation_horizons or any(
             value <= 0 for value in self.evaluation_horizons
         ):
@@ -110,6 +128,9 @@ class SelfPlayConfig:
     @classmethod
     def from_mapping(cls, values: Mapping[str, Any]) -> "SelfPlayConfig":
         data = dict(values)
+        # Checkpoints from the hidden-horizon zero-sum build used one mirrored
+        # block reward. It is irrelevant when evaluating their actors.
+        data.pop("block_reward", None)
         if "evaluation_horizons" in data:
             data["evaluation_horizons"] = tuple(
                 float(value) for value in data["evaluation_horizons"]

@@ -7,7 +7,6 @@ import torch
 from mouse_cat.core.config import GameConfig
 from mouse_cat.learning.config import SelfPlayConfig
 from mouse_cat.learning.models import ActorCritic
-from mouse_cat.learning.vector_env import VectorMouseCatEnv
 
 
 def load_checkpoint_models(
@@ -18,16 +17,18 @@ def load_checkpoint_models(
     checkpoint = torch.load(path, map_location=device, weights_only=False)
     game = GameConfig.from_mapping(checkpoint["game_config"])
     training = SelfPlayConfig.from_mapping(checkpoint["self_play_config"])
+    mouse_critic_size = int(checkpoint["mouse_model"]["critic.0.weight"].shape[1])
+    cat_critic_size = int(checkpoint["cat_model"]["critic.0.weight"].shape[1])
     mouse = ActorCritic(
         int(checkpoint["mouse_model"]["actor.0.weight"].shape[1]),
-        VectorMouseCatEnv.critic_state_size,
+        mouse_critic_size,
         2,
         training.hidden_size,
         training.initial_log_std,
     ).to(device)
     cat = ActorCritic(
         int(checkpoint["cat_model"]["actor.0.weight"].shape[1]),
-        VectorMouseCatEnv.critic_state_size,
+        cat_critic_size,
         1,
         training.hidden_size,
         training.initial_log_std,

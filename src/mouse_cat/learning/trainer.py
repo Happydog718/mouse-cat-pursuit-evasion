@@ -36,6 +36,7 @@ class TrainingRow:
     block_rate: float
     mean_terminal_time: float
     mean_mouse_return: float
+    mean_cat_return: float
     mouse_policy_loss: float
     mouse_value_loss: float
     mouse_entropy: float
@@ -305,8 +306,10 @@ class SelfPlayTrainer:
             block_rate = np.mean([item.reason == 3 for item in completed])
             mean_time = np.mean([item.terminal_time for item in completed])
             mean_return = np.mean([item.shaped_mouse_return for item in completed])
+            mean_cat_return = np.mean([item.shaped_cat_return for item in completed])
         else:
             mouse_win_rate = capture_rate = block_rate = mean_time = mean_return = 0.0
+            mean_cat_return = 0.0
         return TrainingRow(
             iteration=iteration,
             decision_transitions=transitions,
@@ -321,6 +324,7 @@ class SelfPlayTrainer:
             block_rate=float(block_rate),
             mean_terminal_time=float(mean_time),
             mean_mouse_return=float(mean_return),
+            mean_cat_return=float(mean_cat_return),
             mouse_policy_loss=mouse_metrics.policy_loss,
             mouse_value_loss=mouse_metrics.value_loss,
             mouse_entropy=mouse_metrics.entropy,

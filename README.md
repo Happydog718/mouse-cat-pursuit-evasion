@@ -90,7 +90,7 @@ or switching rules.
 
 ```powershell
 D:\ANACONDA\envs\py310\python.exe scripts\train_self_play.py `
-  --output-dir outputs\self_play_hidden
+  --output-dir outputs\self_play_general_sum
 ```
 
 Training uses 64 parallel NumPy environments and PPO on the configured CUDA
@@ -100,33 +100,35 @@ tracking potential differences are early auxiliary rewards; both anneal to
 zero at the end of the curriculum, so the final 30 iterations use terminal
 win/loss reward only.
 
-The training deadline is deliberately hidden from both actors. Each vector
-environment samples a private horizon uniformly from 72 to 120 time units;
-actors receive no clock or remaining-time feature. Reaching shore gives the
-mouse `+1`, capture gives the cat `+1`, and remaining blocked until the hidden
-horizon gives the cat only `+0.5`. Thus delaying is useful but is not made
-equivalent to capture. The centralized critics may see horizon progress to
-reduce value-estimation variance, but it cannot affect actions at inference.
+The training deadline is deliberately hidden from every learned component.
+Each vector environment samples a private horizon uniformly from 72 to 120
+time units; neither actor nor centralized critic receives a clock or remaining-
+time feature. Escape pays the mouse `+1` and the cat `-1`; capture pays the cat
+`+1` and the mouse `-1.1`; a hidden-horizon block pays the mouse `-1` and the
+cat `0`. The mouse also pays a small `0.0005` cost per unit of elapsed time.
+This general-sum reward makes unresolved waiting costly to the player that can
+choose when to attempt shore contact without treating simulation cutoff as a
+cat capture.
 
 Important learning artifacts are:
 
 ```text
-outputs/self_play_hidden/training.csv
-outputs/self_play_hidden/training.png
-outputs/self_play_hidden/evaluation.csv
-outputs/self_play_hidden/horizon_evaluation.png
-outputs/self_play_hidden/checkpoints/final.pt
+outputs/self_play_general_sum/training.csv
+outputs/self_play_general_sum/training.png
+outputs/self_play_general_sum/evaluation.csv
+outputs/self_play_general_sum/horizon_evaluation.png
+outputs/self_play_general_sum/checkpoints/final.pt
 ```
 
 Evaluate or render the final checkpoint with:
 
 ```powershell
 D:\ANACONDA\envs\py310\python.exe scripts\evaluate_self_play.py `
-  --checkpoint outputs\self_play_hidden\checkpoints\final.pt `
+  --checkpoint outputs\self_play_general_sum\checkpoints\final.pt `
   --horizons 48 96 192
 
 D:\ANACONDA\envs\py310\python.exe scripts\render_learned_match.py `
-  --checkpoint outputs\self_play_hidden\checkpoints\final.pt `
+  --checkpoint outputs\self_play_general_sum\checkpoints\final.pt `
   --horizon 96
 ```
 
@@ -134,6 +136,11 @@ Evaluation reports `escape`, `capture`, and `block` separately at several
 hidden horizons. A block is evidence that the cat delayed the tested mouse for
 that long, not a proof that escape is impossible. Comparing horizons reveals
 how many short-horizon blocks later resolve into escapes or captures.
+
+The first general-sum run reached `76% / 84% / 90%` learned-mouse escape
+rates against the learned cat at horizons `48 / 96 / 192`; block rates were
+`14% / 6% / 0%`. These are seeded policy-evaluation results from one training
+run, not an equilibrium estimate.
 
 The current system is simultaneous self-play against the latest opponent.
 Checkpoint files are saved, but historical-opponent sampling and recurrent

@@ -37,9 +37,12 @@ optimal switching behavior.
   `blocked`, not conflated with physical capture or proof of permanent denial.
 - Training horizons are randomized and hidden from actor observations. The
   actor must not receive elapsed time, remaining time, or a deadline signal.
-- A hidden-horizon block receives a smaller terminal magnitude than capture
-  (`0.5` versus `1.0` by default), so delay has value without becoming
-  identical to interception.
+- A hidden-horizon block gives the mouse a negative terminal reward and the
+  cat zero reward. Only physical capture gives the cat positive reward.
+- The mouse pays a small elapsed-time cost. Capture is slightly worse than
+  blocking so this cost cannot make an early deliberate capture preferable.
+- No learned component, including centralized critics, receives elapsed time,
+  remaining time, or the sampled horizon.
 - Each player knows its own current state and the public game parameters.
 - A player sees delayed opponent history and does not know the opponent's
   controls during the unobserved interval.
@@ -207,7 +210,8 @@ implemented. The repository now includes a NumPy-vectorized training
 environment, independent mouse/cat Actor-Critic networks, PPO self-play,
 two-dimensional curriculum learning, annealed zero-sum auxiliary rewards,
 hidden randomized training horizons, time-free actor observations,
-multi-horizon escape/capture/block evaluation, checkpoint tools, and
+time-free critic states, general-sum terminal rewards, a mouse-only waiting
+cost, multi-horizon escape/capture/block evaluation, checkpoint tools, and
 learned-policy rendering. Historical-opponent
 sampling and recurrent actors are not implemented yet. Sweep results measure
 the chosen heuristic policies and must not
@@ -241,11 +245,12 @@ be described as an optimal game value or equilibrium.
 
 - Completed: no-delay continuous-action PPO self-play and checkpointing.
 - Completed: hidden 72--120 training horizons and evaluation at 48/96/192;
-  actors cannot condition actions on the deadline.
-- Current limitation: long episodes make terminal samples sparse, and the
-  first long-horizon run learned a looping mouse policy. A horizon block is
-  therefore a policy-evaluation result, not evidence of the classical game
-  value.
+  actors and critics cannot condition on the deadline.
+- The first zero-sum long-horizon run learned a looping mouse policy. The
+  general-sum reward run reduced learned-vs-learned block rate from 50% to 0%
+  at horizon 192 and raised escape rate from 44% to 90% for the same 50-episode
+  evaluation design. This is a single seeded run, not an equilibrium estimate;
+  long episodes still make terminal samples sparse.
 - Next: maintain a historical opponent population to reduce cycling/forgetting.
 - Add recurrent policies when delayed observations are introduced.
 - Add standard external RL adapters only if interoperability is needed.

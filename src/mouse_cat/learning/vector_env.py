@@ -34,6 +34,7 @@ class CompletedEpisode:
     terminal_time: float
     decision_steps: int
     shaped_mouse_return: float
+    shaped_cat_return: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,7 +53,7 @@ class VectorMouseCatEnv:
 
     mouse_observation_size = 6
     cat_observation_size = 9
-    critic_state_size = 8
+    critic_state_size = 7
 
     def __init__(self, game: GameConfig, training: SelfPlayConfig) -> None:
         self.game = game
@@ -67,6 +68,7 @@ class VectorMouseCatEnv:
         self.horizon = np.zeros(self.num_envs, dtype=np.float64)
         self.decision_steps = np.zeros(self.num_envs, dtype=np.int32)
         self.episode_mouse_return = np.zeros(self.num_envs, dtype=np.float64)
+        self.episode_cat_return = np.zeros(self.num_envs, dtype=np.float64)
         self.radius_min = training.start_radius_min
         self.radius_max = training.start_radius_max
         self.relative_angle_max = training.start_relative_angle_max
@@ -119,6 +121,7 @@ class VectorMouseCatEnv:
         )
         self.decision_steps[indices] = 0
         self.episode_mouse_return[indices] = 0.0
+        self.episode_cat_return[indices] = 0.0
 
     def observations(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         radius = self.game.radius
@@ -126,9 +129,6 @@ class VectorMouseCatEnv:
         mouse_velocity = self.mouse_velocity / self.game.mouse_max_speed
         cat_sin = np.sin(self.cat_angle)[:, None]
         cat_cos = np.cos(self.cat_angle)[:, None]
-        # Only the centralized critic receives hidden-horizon progress. Actors
-        # cannot observe either elapsed or remaining time.
-        remaining = np.clip(1.0 - self.time / self.horizon, 0.0, 1.0)[:, None]
         cat_omega = (
             self.cat_angular_velocity / self.game.cat_max_angular_speed
         )[:, None]
@@ -165,7 +165,6 @@ class VectorMouseCatEnv:
                 cat_sin,
                 cat_cos,
                 cat_omega,
-                remaining,
             ),
             axis=1,
         ).astype(np.float32)
@@ -193,6 +192,8 @@ class VectorMouseCatEnv:
             _wrap_angles(self.cat_angle - mouse_angle_before)
         )
         mouse_reward = np.zeros(self.num_envs, dtype=np.float32)
+        cat_reward = np.zeros(self.num_envs, dtype=np.float32)
+        elapsed_time = np.zeros(self.num_envs, dtype=np.float64)
         done = np.zeros(self.num_envs, dtype=bool)
         reason = np.zeros(self.num_envs, dtype=np.int8)
         terminal_time = np.full(self.num_envs, np.nan, dtype=np.float64)
@@ -249,7 +250,17 @@ class VectorMouseCatEnv:
                 reason[crossed_indices] = np.where(
                     captured, MOUSE_CAPTURED, MOUSE_ESCAPED
                 )
-                mouse_reward[crossed_indices] = np.where(captured, -1.0, 1.0)
+                mouse_reward[crossed_indices] = np.where(
+                    captured,
+                    -self.training.mouse_capture_penalty,
+                    self.training.mouse_escape_reward,
+                )
+                cat_reward[crossed_indices] = np.where(
+                    captured,
+                    self.training.cat_capture_reward,
+                    -self.training.cat_escape_penalty,
+                )
+                elapsed_time[crossed_indices] += self.game.dt * fraction
                 terminal_time[crossed_indices] = (
                     self.time[crossed_indices] + self.game.dt * fraction
                 )
@@ -257,18 +268,25 @@ class VectorMouseCatEnv:
 
             surviving = indices[~crossed_local]
             if surviving.size:
+                elapsed_time[surviving] += self.game.dt
                 self.time[surviving] += self.game.dt
                 timed_out = self.time[surviving] >= self.horizon[surviving] - 1e-12
                 if np.any(timed_out):
                     timeout_indices = surviving[timed_out]
                     done[timeout_indices] = True
                     reason[timeout_indices] = HORIZON_BLOCKED
-                    mouse_reward[timeout_indices] = -self.training.block_reward
+                    mouse_reward[timeout_indices] = -self.training.mouse_block_penalty
+                    cat_reward[timeout_indices] = self.training.cat_block_reward
                     terminal_time[timeout_indices] = self.time[timeout_indices]
                     active[timeout_indices] = False
 
+        mouse_reward -= (
+            self.training.mouse_time_cost_rate * elapsed_time
+        ).astype(np.float32)
         self.decision_steps += 1
         nonterminal = ~done
+        mouse_shaping = np.zeros(self.num_envs, dtype=np.float32)
+        cat_shaping = np.zeros(self.num_envs, dtype=np.float32)
         if (
             self.training.progress_reward_scale > 0
             and self.shaping_multiplier > 0
@@ -276,12 +294,13 @@ class VectorMouseCatEnv:
         ):
             radius_after = np.linalg.norm(self.mouse_position[nonterminal], axis=1)
             progress = (radius_after - radius_before[nonterminal]) / self.game.radius
-            mouse_reward[nonterminal] += (
+            progress_reward = (
                 self.shaping_multiplier
                 * self.training.progress_reward_scale
                 * progress
             ).astype(np.float32)
-        cat_reward = -mouse_reward
+            mouse_shaping[nonterminal] += progress_reward
+            cat_shaping[nonterminal] -= progress_reward
         if (
             self.training.cat_tracking_reward_scale > 0
             and self.shaping_multiplier > 0
@@ -304,19 +323,32 @@ class VectorMouseCatEnv:
                 * self.training.cat_tracking_reward_scale
                 * tracking_progress
             ).astype(np.float32)
-            cat_reward[nonterminal] += tracking_reward
-            mouse_reward[nonterminal] -= tracking_reward
+            cat_shaping[nonterminal] += tracking_reward
+            mouse_shaping[nonterminal] -= tracking_reward
+        # Early auxiliary shaping remains competitive and anneals to zero.
+        # Terminal rewards and the mouse waiting cost are intentionally not
+        # mirrored because this version is a general-sum game.
+        mouse_reward += mouse_shaping
+        cat_reward += cat_shaping
         self.episode_mouse_return += mouse_reward
+        self.episode_cat_return += cat_reward
 
         completed: list[CompletedEpisode] = []
         for index in np.flatnonzero(done):
             completed.append(
                 CompletedEpisode(
-                    winner="mouse" if reason[index] == MOUSE_ESCAPED else "cat",
+                    winner=(
+                        "mouse"
+                        if reason[index] == MOUSE_ESCAPED
+                        else "cat"
+                        if reason[index] == MOUSE_CAPTURED
+                        else "none"
+                    ),
                     reason=int(reason[index]),
                     terminal_time=float(terminal_time[index]),
                     decision_steps=int(self.decision_steps[index]),
                     shaped_mouse_return=float(self.episode_mouse_return[index]),
+                    shaped_cat_return=float(self.episode_cat_return[index]),
                 )
             )
 
