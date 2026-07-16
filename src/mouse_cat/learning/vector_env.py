@@ -1,0 +1,324 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+
+import numpy as np
+
+from mouse_cat.core.config import GameConfig
+from mouse_cat.core.geometry import TAU
+from mouse_cat.learning.config import SelfPlayConfig
+
+
+MOUSE_ESCAPED = 1
+MOUSE_CAPTURED = 2
+TIME_LIMIT = 3
+
+
+def _wrap_angles(values: np.ndarray) -> np.ndarray:
+    return (values + math.pi) % TAU - math.pi
+
+
+def _clip_vector_norm(values: np.ndarray, maximum: float) -> np.ndarray:
+    norms = np.linalg.norm(values, axis=1, keepdims=True)
+    scales = np.minimum(1.0, maximum / np.maximum(norms, 1e-12))
+    return values * scales
+
+
+@dataclass(frozen=True, slots=True)
+class CompletedEpisode:
+    winner: str
+    reason: int
+    terminal_time: float
+    decision_steps: int
+    shaped_mouse_return: float
+
+
+@dataclass(frozen=True, slots=True)
+class VectorStep:
+    mouse_observation: np.ndarray
+    cat_observation: np.ndarray
+    critic_state: np.ndarray
+    mouse_reward: np.ndarray
+    cat_reward: np.ndarray
+    done: np.ndarray
+    completed: tuple[CompletedEpisode, ...]
+
+
+class VectorMouseCatEnv:
+    """NumPy-vectorized training environment matching the M1 physics rules."""
+
+    mouse_observation_size = 7
+    cat_observation_size = 10
+    critic_state_size = 8
+
+    def __init__(self, game: GameConfig, training: SelfPlayConfig) -> None:
+        self.game = game
+        self.training = training
+        self.num_envs = training.num_envs
+        self.rng = np.random.default_rng(training.seed)
+        self.mouse_position = np.zeros((self.num_envs, 2), dtype=np.float64)
+        self.mouse_velocity = np.zeros((self.num_envs, 2), dtype=np.float64)
+        self.cat_angle = np.zeros(self.num_envs, dtype=np.float64)
+        self.cat_angular_velocity = np.zeros(self.num_envs, dtype=np.float64)
+        self.time = np.zeros(self.num_envs, dtype=np.float64)
+        self.decision_steps = np.zeros(self.num_envs, dtype=np.int32)
+        self.episode_mouse_return = np.zeros(self.num_envs, dtype=np.float64)
+        self.radius_min = training.start_radius_min
+        self.radius_max = training.start_radius_max
+        self.relative_angle_max = training.start_relative_angle_max
+        self.shaping_multiplier = 1.0
+        self.reset()
+
+    def set_curriculum(self, progress: float) -> None:
+        value = min(max(float(progress), 0.0), 1.0)
+        self.radius_min = (
+            (1.0 - value) * self.training.start_radius_min
+            + value * self.training.final_radius_min
+        )
+        self.radius_max = (
+            (1.0 - value) * self.training.start_radius_max
+            + value * self.training.final_radius_max
+        )
+        self.relative_angle_max = (
+            (1.0 - value) * self.training.start_relative_angle_max
+            + value * self.training.final_relative_angle_max
+        )
+        # Auxiliary rewards teach basic controllability early and disappear
+        # entirely before final-policy training/evaluation.
+        self.shaping_multiplier = 1.0 - value
+
+    def reset(self, indices: np.ndarray | None = None) -> None:
+        if indices is None:
+            indices = np.arange(self.num_envs)
+        indices = np.asarray(indices, dtype=np.int64)
+        if indices.size == 0:
+            return
+        # Uniform-in-area sampling avoids overrepresenting the center.
+        squared_radius = self.rng.uniform(
+            self.radius_min**2, self.radius_max**2, size=indices.size
+        )
+        radius = np.sqrt(squared_radius) * self.game.radius
+        angle = self.rng.uniform(-math.pi, math.pi, size=indices.size)
+        self.mouse_position[indices, 0] = radius * np.cos(angle)
+        self.mouse_position[indices, 1] = radius * np.sin(angle)
+        self.mouse_velocity[indices] = 0.0
+        relative_angle = self.rng.uniform(
+            -self.relative_angle_max, self.relative_angle_max, size=indices.size
+        )
+        self.cat_angle[indices] = _wrap_angles(angle + relative_angle)
+        self.cat_angular_velocity[indices] = 0.0
+        self.time[indices] = 0.0
+        self.decision_steps[indices] = 0
+        self.episode_mouse_return[indices] = 0.0
+
+    def observations(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        radius = self.game.radius
+        mouse_position = self.mouse_position / radius
+        mouse_velocity = self.mouse_velocity / self.game.mouse_max_speed
+        cat_sin = np.sin(self.cat_angle)[:, None]
+        cat_cos = np.cos(self.cat_angle)[:, None]
+        remaining = np.clip(1.0 - self.time / self.game.max_time, 0.0, 1.0)[:, None]
+        cat_omega = (
+            self.cat_angular_velocity / self.game.cat_max_angular_speed
+        )[:, None]
+        mouse_radius = np.linalg.norm(self.mouse_position, axis=1)
+        mouse_bearing = np.arctan2(
+            self.mouse_position[:, 1], self.mouse_position[:, 0]
+        )
+        relative_bearing = _wrap_angles(mouse_bearing - self.cat_angle)
+        relative_sin = np.sin(relative_bearing)[:, None]
+        relative_cos = np.cos(relative_bearing)[:, None]
+        center = mouse_radius <= 1e-10
+        relative_sin[center] = 0.0
+        relative_cos[center] = 0.0
+
+        mouse_observation = np.concatenate(
+            (mouse_position, mouse_velocity, cat_sin, cat_cos, remaining), axis=1
+        ).astype(np.float32)
+        cat_observation = np.concatenate(
+            (
+                cat_sin,
+                cat_cos,
+                cat_omega,
+                relative_sin,
+                relative_cos,
+                mouse_position,
+                mouse_velocity,
+                remaining,
+            ),
+            axis=1,
+        ).astype(np.float32)
+        critic_state = np.concatenate(
+            (
+                mouse_position,
+                mouse_velocity,
+                cat_sin,
+                cat_cos,
+                cat_omega,
+                remaining,
+            ),
+            axis=1,
+        ).astype(np.float32)
+        return mouse_observation, cat_observation, critic_state
+
+    def step(self, mouse_action: np.ndarray, cat_action: np.ndarray) -> VectorStep:
+        mouse_action = np.asarray(mouse_action, dtype=np.float64)
+        cat_action = np.asarray(cat_action, dtype=np.float64)
+        if mouse_action.shape != (self.num_envs, 2):
+            raise ValueError(f"mouse action must have shape {(self.num_envs, 2)}")
+        if cat_action.shape not in ((self.num_envs,), (self.num_envs, 1)):
+            raise ValueError("cat action must have shape (num_envs,) or (num_envs, 1)")
+        cat_action = cat_action.reshape(self.num_envs)
+        normalized_mouse = _clip_vector_norm(np.clip(mouse_action, -1.0, 1.0), 1.0)
+        acceleration = normalized_mouse * self.game.mouse_max_acceleration
+        angular_velocity = (
+            np.clip(cat_action, -1.0, 1.0) * self.game.cat_max_angular_speed
+        )
+
+        radius_before = np.linalg.norm(self.mouse_position, axis=1)
+        mouse_angle_before = np.arctan2(
+            self.mouse_position[:, 1], self.mouse_position[:, 0]
+        )
+        separation_before = np.abs(
+            _wrap_angles(self.cat_angle - mouse_angle_before)
+        )
+        mouse_reward = np.zeros(self.num_envs, dtype=np.float32)
+        done = np.zeros(self.num_envs, dtype=bool)
+        reason = np.zeros(self.num_envs, dtype=np.int8)
+        terminal_time = np.full(self.num_envs, np.nan, dtype=np.float64)
+        active = np.ones(self.num_envs, dtype=bool)
+
+        for _ in range(self.training.action_repeat):
+            if not np.any(active):
+                break
+            indices = np.flatnonzero(active)
+            p0 = self.mouse_position[indices].copy()
+            cat0 = self.cat_angle[indices].copy()
+
+            velocity = self.mouse_velocity[indices] + acceleration[indices] * self.game.dt
+            velocity = _clip_vector_norm(velocity, self.game.mouse_max_speed)
+            p1 = p0 + velocity * self.game.dt
+            cat1 = _wrap_angles(cat0 + angular_velocity[indices] * self.game.dt)
+
+            self.mouse_velocity[indices] = velocity
+            self.mouse_position[indices] = p1
+            self.cat_angle[indices] = cat1
+            self.cat_angular_velocity[indices] = angular_velocity[indices]
+
+            crossed_local = np.linalg.norm(p1, axis=1) >= self.game.radius
+            if np.any(crossed_local):
+                crossed_indices = indices[crossed_local]
+                start = p0[crossed_local]
+                end = p1[crossed_local]
+                direction = end - start
+                quadratic_a = np.sum(direction * direction, axis=1)
+                quadratic_b = 2.0 * np.sum(start * direction, axis=1)
+                quadratic_c = np.sum(start * start, axis=1) - self.game.radius**2
+                discriminant = np.maximum(
+                    quadratic_b**2 - 4.0 * quadratic_a * quadratic_c, 0.0
+                )
+                fraction = (-quadratic_b + np.sqrt(discriminant)) / np.maximum(
+                    2.0 * quadratic_a, 1e-15
+                )
+                fraction = np.clip(fraction, 0.0, 1.0)
+                contact = start + fraction[:, None] * direction
+                contact *= self.game.radius / np.maximum(
+                    np.linalg.norm(contact, axis=1, keepdims=True), 1e-15
+                )
+                contact_cat = _wrap_angles(
+                    cat0[crossed_local]
+                    + angular_velocity[crossed_indices] * self.game.dt * fraction
+                )
+                shore_angle = np.arctan2(contact[:, 1], contact[:, 0])
+                separation = np.abs(_wrap_angles(contact_cat - shore_angle))
+                captured = separation <= self.game.capture_angle + 1e-12
+
+                self.mouse_position[crossed_indices] = contact
+                self.cat_angle[crossed_indices] = contact_cat
+                done[crossed_indices] = True
+                reason[crossed_indices] = np.where(
+                    captured, MOUSE_CAPTURED, MOUSE_ESCAPED
+                )
+                mouse_reward[crossed_indices] = np.where(captured, -1.0, 1.0)
+                terminal_time[crossed_indices] = (
+                    self.time[crossed_indices] + self.game.dt * fraction
+                )
+                active[crossed_indices] = False
+
+            surviving = indices[~crossed_local]
+            if surviving.size:
+                self.time[surviving] += self.game.dt
+                timed_out = self.time[surviving] >= self.game.max_time - 1e-12
+                if np.any(timed_out):
+                    timeout_indices = surviving[timed_out]
+                    done[timeout_indices] = True
+                    reason[timeout_indices] = TIME_LIMIT
+                    mouse_reward[timeout_indices] = -1.0
+                    terminal_time[timeout_indices] = self.time[timeout_indices]
+                    active[timeout_indices] = False
+
+        self.decision_steps += 1
+        nonterminal = ~done
+        if (
+            self.training.progress_reward_scale > 0
+            and self.shaping_multiplier > 0
+            and np.any(nonterminal)
+        ):
+            radius_after = np.linalg.norm(self.mouse_position[nonterminal], axis=1)
+            progress = (radius_after - radius_before[nonterminal]) / self.game.radius
+            mouse_reward[nonterminal] += (
+                self.shaping_multiplier
+                * self.training.progress_reward_scale
+                * progress
+            ).astype(np.float32)
+        cat_reward = -mouse_reward
+        if (
+            self.training.cat_tracking_reward_scale > 0
+            and self.shaping_multiplier > 0
+            and np.any(nonterminal)
+        ):
+            mouse_angle_after = np.arctan2(
+                self.mouse_position[nonterminal, 1],
+                self.mouse_position[nonterminal, 0],
+            )
+            separation_after = np.abs(
+                _wrap_angles(
+                    self.cat_angle[nonterminal] - mouse_angle_after
+                )
+            )
+            tracking_progress = (
+                separation_before[nonterminal] - separation_after
+            ) / math.pi
+            tracking_reward = (
+                self.shaping_multiplier
+                * self.training.cat_tracking_reward_scale
+                * tracking_progress
+            ).astype(np.float32)
+            cat_reward[nonterminal] += tracking_reward
+            mouse_reward[nonterminal] -= tracking_reward
+        self.episode_mouse_return += mouse_reward
+
+        completed: list[CompletedEpisode] = []
+        for index in np.flatnonzero(done):
+            completed.append(
+                CompletedEpisode(
+                    winner="mouse" if reason[index] == MOUSE_ESCAPED else "cat",
+                    reason=int(reason[index]),
+                    terminal_time=float(terminal_time[index]),
+                    decision_steps=int(self.decision_steps[index]),
+                    shaped_mouse_return=float(self.episode_mouse_return[index]),
+                )
+            )
+
+        self.reset(np.flatnonzero(done))
+        mouse_observation, cat_observation, critic_state = self.observations()
+        return VectorStep(
+            mouse_observation=mouse_observation,
+            cat_observation=cat_observation,
+            critic_state=critic_state,
+            mouse_reward=mouse_reward,
+            cat_reward=cat_reward,
+            done=done,
+            completed=tuple(completed),
+        )

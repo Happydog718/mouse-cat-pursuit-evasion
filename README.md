@@ -80,3 +80,44 @@ or dynamics.
 
 See [AGENTS.md](AGENTS.md) for the canonical rules, architecture contract,
 testing invariants, and development roadmap.
+
+## Train with PPO self-play
+
+The learning system uses two independent Actor-Critic networks. The mouse
+directly emits normalized two-dimensional acceleration and the cat emits
+normalized angular velocity. Neither actor contains orbit, dash, interception,
+or switching rules.
+
+```powershell
+D:\ANACONDA\envs\py310\python.exe scripts\train_self_play.py `
+  --output-dir outputs\self_play_relative
+```
+
+Training uses 64 parallel NumPy environments and PPO on the configured CUDA
+device. A two-dimensional curriculum expands both the mouse initial-radius
+range and the cat/mouse relative-angle range. Radial-progress and angular-
+tracking potential differences are early auxiliary rewards; both anneal to
+zero at the end of the curriculum, so the final 30 iterations use terminal
+win/loss reward only.
+
+Important learning artifacts are:
+
+```text
+outputs/self_play_relative/training.csv
+outputs/self_play_relative/training.png
+outputs/self_play_relative/evaluation.csv
+outputs/self_play_relative/checkpoints/final.pt
+```
+
+Evaluate or render the final checkpoint with:
+
+```powershell
+D:\ANACONDA\envs\py310\python.exe scripts\evaluate_self_play.py `
+  --checkpoint outputs\self_play_relative\checkpoints\final.pt
+
+D:\ANACONDA\envs\py310\python.exe scripts\render_learned_match.py
+```
+
+The current system is simultaneous self-play against the latest opponent.
+Checkpoint files are saved, but historical-opponent sampling and recurrent
+policies are later milestones.

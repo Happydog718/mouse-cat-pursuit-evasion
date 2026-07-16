@@ -189,15 +189,20 @@ Before adding learning algorithms, cover these behaviors:
 
 ## 8. Development roadmap
 
-Current status (2026-07-16): M0, M1, and the M1.5 validation harness are
+Current status (2026-07-16): M0, M1, M1.5, and the first learning baseline are
 complete.
 The repository has typed immutable state/action objects, deterministic
 acceleration-limited dynamics, continuous shore-contact interpolation,
 full-observation baselines, episode traces, plotting, and standard-library
 tests. It also has reproducible parameter sweeps, per-trial and aggregate CSV
 output, mouse-win-rate heatmaps, and time-step convergence diagnostics.
-Stamina, burst modes, observation delay, and RL adapters are not yet
-implemented. Sweep results measure the chosen heuristic policies and must not
+Stamina, burst modes, observation delay, and external Gym/PettingZoo adapters are not yet
+implemented. The repository now includes a NumPy-vectorized training
+environment, independent mouse/cat Actor-Critic networks, PPO self-play,
+two-dimensional curriculum learning, annealed zero-sum auxiliary rewards,
+checkpoint/evaluation tools, and learned-policy rendering. Historical-opponent
+sampling and recurrent actors are not implemented yet. Sweep results measure
+the chosen heuristic policies and must not
 be described as an optimal game value or equilibrium.
 
 ### M0 - Repository foundation
@@ -226,9 +231,10 @@ be described as an optimal game value or equilibrium.
 
 ### M4 - RL adapters and self-play
 
-- Add standard single-agent and multi-agent adapters without changing core.
-- Start with recurrent policies because observations are delayed.
-- Maintain a historical opponent population to reduce cycling/forgetting.
+- Completed: no-delay continuous-action PPO self-play and checkpointing.
+- Next: maintain a historical opponent population to reduce cycling/forgetting.
+- Add recurrent policies when delayed observations are introduced.
+- Add standard external RL adapters only if interoperability is needed.
 
 ### M5 - Scientific analysis
 
