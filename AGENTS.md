@@ -62,6 +62,12 @@ velocity_dot = acceleration
 
 Stamina includes recovery, nonlinear speed cost, and acceleration/turning
 cost. This prevents free high-frequency direction changes near the center.
+For the first stamina milestone, keep the physical maximum speed and maximum
+acceleration constant while stamina is available; do not continuously scale
+either limit with stamina. Stamina is an energy reserve, not a smooth actuator
+multiplier. Exhaustion may temporarily disable active acceleration until a
+small restart threshold is recovered, but must not instantaneously clip the
+current velocity.
 
 ### Cat model
 
