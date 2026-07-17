@@ -227,3 +227,27 @@ Increasing GAE lambda alone therefore does not solve the coupled-policy
 attractor. Preserve this config as a negative ablation and keep the default at
 `gae_lambda = 0.97`; the next reward-focused experiment should retain a small,
 policy-consistent safe-exit potential after curriculum shaping ends.
+
+### Persistent safe-exit potential
+
+`configs/self_play_safe_exit.yaml` restores the default `gamma = 0.9995` and
+`gae_lambda = 0.97` and changes only `safe_exit_reward_scale` from `0` to
+`0.02`. For 64 candidate shore points, the potential estimates the best
+normalized margin between the cat's shortest boundary travel time into the
+capture angle and the mouse's optimistic straight-line travel time. The mouse
+receives `beta * (gamma * Phi(next) - Phi(current))`; every terminal state has
+zero potential. The calculation uses Cartesian mouse position and remains
+finite and rotation-invariant at the center. It is not mirrored into the cat
+reward and remains active after the curriculum shaping multiplier reaches
+zero.
+
+This experiment removed the measured looping outcome but introduced a
+robustness tradeoff. Across the same five seeds at horizon 192,
+learned-vs-learned escape/capture/block changed from
+`64.8% / 13.2% / 22.0%` to `76.8% / 23.2% / 0.0%`; all five seeds had zero
+block. However, learned-mouse escape against the fixed intercept cat fell from
+`71.6%` to `51.6%`, with capture rising to `48.4%`. The potential therefore
+successfully turns waiting into decisive play, but its direct-to-shore time
+model can favor predictable approaches and does not yet produce a generally
+robust escape policy. Keep the default scale at zero while preserving this
+promising ablation for a refined reachability potential or scale sweep.

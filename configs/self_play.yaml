@@ -21,6 +21,8 @@ hidden_size: 128
 initial_log_std: -0.35
 progress_reward_scale: 0.05
 cat_tracking_reward_scale: 0.50
+safe_exit_reward_scale: 0.0
+safe_exit_potential_samples: 64
 
 # The deadline is internal to the environment and absent from actor inputs.
 training_horizon_min: 72.0

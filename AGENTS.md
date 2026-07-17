@@ -284,9 +284,19 @@ be described as an optimal game value or equilibrium.
   that coupled-policy attractors, not GAE lambda alone, dominate the failure.
   Preserve `configs/self_play_lambda1.yaml` as a negative ablation and keep
   `gae_lambda = 0.97` as the default.
-- Next learning experiment: retain a small policy-consistent safe-exit
-  potential after curriculum shaping ends. Test it separately before combining
-  it with prioritized fictitious self-play.
+- Implemented a persistent safe-exit potential in
+  `configs/self_play_safe_exit.yaml`. It uses a 64-point Cartesian shore search
+  and `beta * (gamma * Phi(next) - Phi(current))`, with zero potential at all
+  terminal states and no mirrored cat reward. At `beta = 0.02`, five-seed
+  horizon-192 learned-vs-learned escape/capture/block improved from
+  `64.8% / 13.2% / 22.0%` to `76.8% / 23.2% / 0.0%`; every seed had zero
+  block. Learned-mouse escape against the fixed intercept cat fell from 71.6%
+  to 51.6%, however, so the direct-to-shore margin trades looping for a more
+  predictable and less robust approach. Preserve it as a promising ablation,
+  but keep `safe_exit_reward_scale = 0` in the default.
+- Next learning experiment: refine the potential to represent a two-stage
+  orbit-then-dash reachable path, or sweep a smaller beta, before combining it
+  with opponent-population methods.
 - Add recurrent policies when delayed observations are introduced.
 - Add standard external RL adapters only if interoperability is needed.
 

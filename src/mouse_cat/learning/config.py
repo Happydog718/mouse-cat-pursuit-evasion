@@ -30,6 +30,8 @@ class SelfPlayConfig:
     initial_log_std: float = -0.35
     progress_reward_scale: float = 0.05
     cat_tracking_reward_scale: float = 0.50
+    safe_exit_reward_scale: float = 0.0
+    safe_exit_potential_samples: int = 64
     training_horizon_min: float = 72.0
     training_horizon_max: float = 120.0
     mouse_escape_reward: float = 1.0
@@ -70,6 +72,7 @@ class SelfPlayConfig:
             "evaluation_episodes",
             "historical_snapshot_interval",
             "historical_pool_max_size",
+            "safe_exit_potential_samples",
         )
         for name in positive_ints:
             if getattr(self, name) <= 0:
@@ -98,12 +101,17 @@ class SelfPlayConfig:
             value = getattr(self, name)
             if not math.isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be positive and finite")
-        if (
-            self.entropy_coefficient < 0
-            or self.progress_reward_scale < 0
-            or self.cat_tracking_reward_scale < 0
+        for name in (
+            "entropy_coefficient",
+            "progress_reward_scale",
+            "cat_tracking_reward_scale",
+            "safe_exit_reward_scale",
         ):
-            raise ValueError("reward and entropy coefficients must be nonnegative")
+            value = getattr(self, name)
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(
+                    "reward and entropy coefficients must be nonnegative and finite"
+                )
         if not 0 < self.training_horizon_min <= self.training_horizon_max:
             raise ValueError("training horizons must satisfy 0 < min <= max")
         for name in (

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import asdict
 from pathlib import Path
 import unittest
 
@@ -17,6 +18,7 @@ from mouse_cat.learning.vector_env import (
     MOUSE_CAPTURED,
     MOUSE_ESCAPED,
     VectorMouseCatEnv,
+    safe_exit_potential,
 )
 from mouse_cat.experiments.seed_summary import (
     SeedEvaluationRow,
@@ -33,9 +35,78 @@ class LearningTests(unittest.TestCase):
         lambda_ablation = SelfPlayConfig.from_yaml("configs/self_play_lambda1.yaml")
         self.assertAlmostEqual(lambda_ablation.gamma, 0.9995)
         self.assertEqual(lambda_ablation.gae_lambda, 1.0)
+        safe_exit = SelfPlayConfig.from_yaml("configs/self_play_safe_exit.yaml")
+        self.assertAlmostEqual(safe_exit.gae_lambda, 0.97)
+        self.assertAlmostEqual(safe_exit.safe_exit_reward_scale, 0.02)
+        default_values = asdict(SelfPlayConfig.from_yaml("configs/self_play.yaml"))
+        safe_exit_values = asdict(safe_exit)
+        self.assertEqual(
+            {
+                name: (default_values[name], value)
+                for name, value in safe_exit_values.items()
+                if value != default_values[name]
+            },
+            {"safe_exit_reward_scale": (0.0, 0.02)},
+        )
         history = SelfPlayConfig.from_yaml("configs/self_play_history.yaml")
         self.assertAlmostEqual(history.gamma, 0.9995)
         self.assertAlmostEqual(history.historical_opponent_fraction, 0.30)
+
+    def test_safe_exit_potential_is_center_safe_and_rewards_time_margin(self) -> None:
+        game = GameConfig()
+        center = np.zeros((2, 2))
+        center_values = safe_exit_potential(
+            center, np.array([0.0, math.pi / 2]), game, samples=64
+        )
+        self.assertTrue(np.all(np.isfinite(center_values)))
+        np.testing.assert_allclose(center_values[0], center_values[1], atol=1e-12)
+
+        position = np.array([[0.9, 0.0], [0.9, 0.0]])
+        margins = safe_exit_potential(
+            position, np.array([0.0, math.pi]), game, samples=64
+        )
+        self.assertGreater(margins[1], margins[0])
+
+    def test_safe_exit_shaping_uses_zero_terminal_potential(self) -> None:
+        game = GameConfig(
+            dt=0.1,
+            mouse_max_speed=1.0,
+            mouse_max_acceleration=10.0,
+        )
+        training = SelfPlayConfig(
+            device="cpu",
+            num_envs=1,
+            action_repeat=1,
+            rollout_steps=2,
+            iterations=1,
+            ppo_epochs=1,
+            minibatch_size=2,
+            hidden_size=8,
+            curriculum_iterations=1,
+            checkpoint_interval=1,
+            evaluation_episodes=1,
+            training_horizon_min=10.0,
+            training_horizon_max=10.0,
+            progress_reward_scale=0.0,
+            cat_tracking_reward_scale=0.0,
+            safe_exit_reward_scale=0.02,
+            mouse_time_cost_rate=0.0,
+        )
+        env = VectorMouseCatEnv(game, training)
+        env.mouse_position[0] = (0.99, 0.0)
+        env.mouse_velocity[0] = (1.0, 0.0)
+        env.cat_angle[0] = math.pi
+        potential_before = safe_exit_potential(
+            env.mouse_position.copy(), env.cat_angle.copy(), game, samples=64
+        )[0]
+        step = env.step(np.zeros((1, 2)), np.zeros((1, 1)))
+        self.assertTrue(step.done[0])
+        self.assertEqual(step.completed[0].reason, MOUSE_ESCAPED)
+        self.assertAlmostEqual(
+            float(step.mouse_reward[0]),
+            1.0 - training.safe_exit_reward_scale * potential_before,
+            places=6,
+        )
 
     def test_rollout_mask_keeps_only_current_policy_actions(self) -> None:
         values = torch.arange(4, dtype=torch.float32).reshape(2, 2)

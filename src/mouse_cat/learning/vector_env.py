@@ -27,6 +27,29 @@ def _clip_vector_norm(values: np.ndarray, maximum: float) -> np.ndarray:
     return values * scales
 
 
+def safe_exit_potential(
+    mouse_position: np.ndarray,
+    cat_angle: np.ndarray,
+    game: GameConfig,
+    samples: int,
+) -> np.ndarray:
+    """Return a bounded best-shore time margin without using mouse polar angle."""
+    shore_angles = np.linspace(-math.pi, math.pi, samples, endpoint=False)
+    shore = game.radius * np.stack(
+        (np.cos(shore_angles), np.sin(shore_angles)), axis=1
+    )
+    mouse_distance = np.linalg.norm(
+        shore[None, :, :] - mouse_position[:, None, :], axis=2
+    )
+    mouse_time = mouse_distance / game.mouse_max_speed
+    cat_distance = np.abs(_wrap_angles(shore_angles[None, :] - cat_angle[:, None]))
+    cat_time = np.maximum(cat_distance - game.capture_angle, 0.0)
+    cat_time /= game.cat_max_angular_speed
+    best_margin = np.max(cat_time - mouse_time, axis=1)
+    crossing_time = game.radius / game.mouse_max_speed
+    return np.tanh(best_margin / crossing_time)
+
+
 @dataclass(frozen=True, slots=True)
 class CompletedEpisode:
     winner: str
@@ -191,6 +214,14 @@ class VectorMouseCatEnv:
         separation_before = np.abs(
             _wrap_angles(self.cat_angle - mouse_angle_before)
         )
+        safe_potential_before = None
+        if self.training.safe_exit_reward_scale > 0:
+            safe_potential_before = safe_exit_potential(
+                self.mouse_position,
+                self.cat_angle,
+                self.game,
+                self.training.safe_exit_potential_samples,
+            )
         mouse_reward = np.zeros(self.num_envs, dtype=np.float32)
         cat_reward = np.zeros(self.num_envs, dtype=np.float32)
         elapsed_time = np.zeros(self.num_envs, dtype=np.float64)
@@ -287,6 +318,19 @@ class VectorMouseCatEnv:
         nonterminal = ~done
         mouse_shaping = np.zeros(self.num_envs, dtype=np.float32)
         cat_shaping = np.zeros(self.num_envs, dtype=np.float32)
+        if safe_potential_before is not None:
+            safe_potential_after = np.zeros(self.num_envs, dtype=np.float64)
+            if np.any(nonterminal):
+                safe_potential_after[nonterminal] = safe_exit_potential(
+                    self.mouse_position[nonterminal],
+                    self.cat_angle[nonterminal],
+                    self.game,
+                    self.training.safe_exit_potential_samples,
+                )
+            safe_reward = self.training.safe_exit_reward_scale * (
+                self.training.gamma * safe_potential_after - safe_potential_before
+            )
+            mouse_shaping += safe_reward.astype(np.float32)
         if (
             self.training.progress_reward_scale > 0
             and self.shaping_multiplier > 0
