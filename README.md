@@ -250,4 +250,6 @@ block. However, learned-mouse escape against the fixed intercept cat fell from
 successfully turns waiting into decisive play, but its direct-to-shore time
 model can favor predictable approaches and does not yet produce a generally
 robust escape policy. Keep the default scale at zero while preserving this
-promising ablation for a refined reachability potential or scale sweep.
+promising ablation for a smaller-scale sweep. Future rewards must not encode
+the known orbit-then-dash phases, switching time, or a prescribed trajectory;
+those strategies are required to emerge from learning.

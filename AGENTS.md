@@ -294,9 +294,13 @@ be described as an optimal game value or equilibrium.
   to 51.6%, however, so the direct-to-shore margin trades looping for a more
   predictable and less robust approach. Preserve it as a promising ablation,
   but keep `safe_exit_reward_scale = 0` in the default.
-- Next learning experiment: refine the potential to represent a two-stage
-  orbit-then-dash reachable path, or sweep a smaller beta, before combining it
-  with opponent-population methods.
+- Do not encode the classical orbit-then-dash solution, phase labels, switching
+  times, or prescribed trajectories in rewards or policy structure. Those
+  behaviors must emerge from learning; otherwise the experiment no longer
+  tests strategy discovery.
+- Next learning experiment: sweep a smaller model-agnostic safe-exit beta, or
+  improve exploration/opponent diversity, without adding phase-specific
+  rewards. Preserve the latest-only zero-potential run as the control.
 - Add recurrent policies when delayed observations are introduced.
 - Add standard external RL adapters only if interoperability is needed.
 
