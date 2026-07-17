@@ -88,6 +88,13 @@ was stable across a five-seed short-training validation and is now the working
 candidate for a full-budget stamina run. See
 [docs/stamina_3x_seed_validation_20260717.md](docs/stamina_3x_seed_validation_20260717.md).
 
+The subsequent five-seed full-budget comparison found that 3x reduced
+learned-vs-learned horizon-192 block from `22.0%` to `0.8%`, while escape stayed
+essentially unchanged (`64.8%` to `65.6%`) and capture rose from `13.2%` to
+`33.6%`. It is an effective anti-stalling pressure, not a general solution to
+learning instability or a free improvement in mouse performance. See
+[docs/stamina_3x_full_validation_20260717.md](docs/stamina_3x_full_validation_20260717.md).
+
 ## Run repeated parameter experiments
 
 The default sweep varies the cat/mouse linear speed ratio, mouse initial

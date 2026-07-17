@@ -249,6 +249,15 @@ was `92.0% +/- 7.3%`; learned-vs-intercept escape was `62.8% +/- 6.3%` with
 `0.4% +/- 0.9%` block. Details are in
 `docs/stamina_3x_seed_validation_20260717.md`. Treat 3x as the working candidate
 for a full-budget run, but preserve 1x/2x/4x as ablations.
+A five-seed full-budget 3x validation then used the original 100-iteration,
+72--120 hidden-horizon protocol and common 50-episode tests at 48/96/192. At
+horizon 192, learned-vs-learned escape/capture/block was
+`65.6% +/- 19.0%`, `33.6% +/- 18.6%`, and `0.8% +/- 1.1%`, versus the no-stamina
+baseline's `64.8%`, `13.2%`, and `22.0%`. The block reduction primarily became
+capture, not escape. Against the fixed intercept cat, escape fell from `71.6%`
+to `58.0%`. One seed retained a blocking attractor during training. Details are
+in `docs/stamina_3x_full_validation_20260717.md`. Treat stamina as anti-stalling
+pressure and a strategic cost, not as a solved learning-stability problem.
 
 ### M0 - Repository foundation
 
