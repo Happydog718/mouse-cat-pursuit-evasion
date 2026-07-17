@@ -209,3 +209,21 @@ GAE still uses `lambda = 0.97` and 256-step rollouts, so changing gamma alone
 does not provide full-episode Monte Carlo credit assignment. The result is
 consistent with increased value-target variance without reliable removal of
 the looping attractor.
+
+### GAE-lambda ablation
+
+`configs/self_play_lambda1.yaml` changes only `gae_lambda` from `0.97` to
+`1.0`; gamma remains `0.9995`, historical sampling remains disabled, and all
+rewards and training budgets match the default. The same five training seeds
+and common 50-episode evaluation set showed no material improvement at horizon
+192. Learned-vs-learned escape was `64.0% +/- 25.9%`, capture
+`12.8% +/- 8.8%`, and block `23.2% +/- 23.9%`, compared with the default
+`64.8% +/- 26.2%`, `13.2% +/- 15.1%`, and `22.0% +/- 30.2%`.
+
+Three of five seeds still had substantial learned-vs-learned block rates
+(`58%`, `32%`, and `24%`). Against the fixed intercept cat, all five seeds had
+zero horizon-192 block, but mean escape fell from `71.6%` to `67.2%`.
+Increasing GAE lambda alone therefore does not solve the coupled-policy
+attractor. Preserve this config as a negative ablation and keep the default at
+`gae_lambda = 0.97`; the next reward-focused experiment should retain a small,
+policy-consistent safe-exit potential after curriculum shaping ends.

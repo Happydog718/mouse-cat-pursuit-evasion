@@ -25,10 +25,14 @@ from mouse_cat.experiments.seed_summary import (
 
 
 class LearningTests(unittest.TestCase):
-    def test_gamma_one_ablation_is_separate_from_default(self) -> None:
+    def test_learning_ablations_are_separate_from_default(self) -> None:
         self.assertAlmostEqual(SelfPlayConfig().gamma, 0.9995)
+        self.assertAlmostEqual(SelfPlayConfig().gae_lambda, 0.97)
         ablation = SelfPlayConfig.from_yaml("configs/self_play_gamma1.yaml")
         self.assertEqual(ablation.gamma, 1.0)
+        lambda_ablation = SelfPlayConfig.from_yaml("configs/self_play_lambda1.yaml")
+        self.assertAlmostEqual(lambda_ablation.gamma, 0.9995)
+        self.assertEqual(lambda_ablation.gae_lambda, 1.0)
         history = SelfPlayConfig.from_yaml("configs/self_play_history.yaml")
         self.assertAlmostEqual(history.gamma, 0.9995)
         self.assertAlmostEqual(history.historical_opponent_fraction, 0.30)

@@ -276,9 +276,17 @@ be described as an optimal game value or equilibrium.
   preserve `configs/self_play_history.yaml` as a negative ablation. If this
   line is revisited, use opponent-quality or near-win-rate prioritization
   rather than uniform snapshot sampling.
-- Next learning experiment: replace uniform history sampling with an
-  informative-opponent scheme such as prioritized fictitious self-play, while
-  preserving the latest-only run as the control.
+- A controlled `gae_lambda = 1.0` five-seed ablation also failed to improve
+  stability. Horizon-192 learned-vs-learned escape/capture/block was
+  `64.0% +/- 25.9%`, `12.8% +/- 8.8%`, and `23.2% +/- 23.9%`, essentially the
+  same as the `lambda = 0.97` default. Three seeds retained 58%, 32%, and 24%
+  block. Against the fixed intercept cat all five had zero block, reinforcing
+  that coupled-policy attractors, not GAE lambda alone, dominate the failure.
+  Preserve `configs/self_play_lambda1.yaml` as a negative ablation and keep
+  `gae_lambda = 0.97` as the default.
+- Next learning experiment: retain a small policy-consistent safe-exit
+  potential after curriculum shaping ends. Test it separately before combining
+  it with prioritized fictitious self-play.
 - Add recurrent policies when delayed observations are introduced.
 - Add standard external RL adapters only if interoperability is needed.
 
