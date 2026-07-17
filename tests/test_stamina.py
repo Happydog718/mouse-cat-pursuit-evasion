@@ -50,6 +50,7 @@ class StaminaTests(unittest.TestCase):
         baseline = GameConfig.from_yaml("configs/stamina.yaml")
         for path, multiplier in (
             ("configs/stamina_cost_2x.yaml", 2.0),
+            ("configs/stamina_cost_3x.yaml", 3.0),
             ("configs/stamina_cost_4x.yaml", 4.0),
         ):
             experiment = GameConfig.from_yaml(path)

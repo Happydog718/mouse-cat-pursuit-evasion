@@ -80,10 +80,11 @@ and cumulative recovery. The training plot includes resource-state and energy-
 budget panels. A reproducible 20-iteration integration run and its limitations
 are documented in
 [docs/stamina_smoke_20260717.md](docs/stamina_smoke_20260717.md).
-Controlled 2x and 4x cost configurations are available as
-`configs/stamina_cost_2x.yaml` and `configs/stamina_cost_4x.yaml`. The 2x run
-was only weakly binding while 4x produced measurable but non-universal learned-
-mouse exhaustion, bracketing the next 3x calibration experiment.
+Controlled 2x, 3x, and 4x cost configurations are available under `configs/`.
+The 2x run was weakly binding, while 3x and 4x produced measurable but non-
+universal learned-mouse exhaustion. The physically motivated candidate is 3x,
+whose 4.28 full-thrust endurance nearly matches one radius-crossing time; it
+still requires multi-seed validation before becoming the default.
 
 ## Run repeated parameter experiments
 

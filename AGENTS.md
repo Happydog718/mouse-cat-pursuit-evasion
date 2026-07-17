@@ -237,9 +237,10 @@ traces, vector episodes, training CSV, evaluation CSV, and training plots.
 A one-seed 20-iteration stamina smoke run and matched no-stamina run completed;
 see `docs/stamina_smoke_20260717.md`. The learned stamina mouse never exhausted,
 so the 1x run verifies integration but does not establish a stamina effect.
-Controlled 2x and 4x runs bracketed the transition: 2x was weakly binding and
-4x produced 6.6% mean exhausted time in the last five training iterations.
-Run 3x next; select the physical regime before multi-seed training or cat burst.
+Controlled 2x, 3x, and 4x runs mapped the transition: last-five-iteration mean
+exhausted time was 0.5%, 3.9%, and 6.6%. The 3x full-thrust endurance (4.28)
+nearly equals one radius-crossing time (4.17), making it the next multi-seed
+candidate. Keep 2x/4x as weak/strong controls; do not add cat burst yet.
 
 ### M0 - Repository foundation
 
