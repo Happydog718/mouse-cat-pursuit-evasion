@@ -253,3 +253,14 @@ robust escape policy. Keep the default scale at zero while preserving this
 promising ablation for a smaller-scale sweep. Future rewards must not encode
 the known orbit-then-dash phases, switching time, or a prescribed trajectory;
 those strategies are required to emerge from learning.
+
+The controlled five-seed scale sweep is preserved in
+`configs/self_play_safe_exit_005.yaml` and
+`configs/self_play_safe_exit_010.yaml`. At horizon 192, beta `0.005` produced
+learned-vs-learned escape/capture/block `51.6% / 6.0% / 42.4%`; beta `0.01`
+produced `54.0% / 24.0% / 22.0%`. Their learned-mouse escape rates against the
+fixed intercept cat were `74.4%` and `73.2%`, respectively. Thus the smaller
+scales recover fixed-opponent performance but fail to suppress looping; beta
+`0.02` suppresses looping but reduces fixed-opponent escape to `51.6%`. No
+tested scale achieves both objectives, so further scalar tuning of this direct
+time-margin potential is not the next priority.

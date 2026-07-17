@@ -298,9 +298,17 @@ be described as an optimal game value or equilibrium.
   times, or prescribed trajectories in rewards or policy structure. Those
   behaviors must emerge from learning; otherwise the experiment no longer
   tests strategy discovery.
-- Next learning experiment: sweep a smaller model-agnostic safe-exit beta, or
-  improve exploration/opponent diversity, without adding phase-specific
-  rewards. Preserve the latest-only zero-potential run as the control.
+- A subsequent five-seed scale sweep found no useful scalar compromise. At
+  horizon 192, beta `0.005` yielded learned-vs-learned
+  escape/capture/block `51.6% / 6.0% / 42.4%`, and beta `0.01` yielded
+  `54.0% / 24.0% / 22.0%`. Fixed-intercept escape recovered to 74.4% and
+  73.2%, respectively, while beta `0.02` remained the only tested scale with
+  zero learned-vs-learned block but only 51.6% fixed-intercept escape. Do not
+  continue hand-tuning this scalar without changing the underlying generic
+  learning mechanism.
+- Next learning work should improve exploration or opponent diversity without
+  phase-specific rewards. Preserve the latest-only zero-potential run as the
+  control.
 - Add recurrent policies when delayed observations are introduced.
 - Add standard external RL adapters only if interoperability is needed.
 

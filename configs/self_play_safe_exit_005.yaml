@@ -1,0 +1,52 @@
+seed: 20260716
+device: cuda
+
+num_envs: 64
+action_repeat: 5
+rollout_steps: 256
+iterations: 100
+ppo_epochs: 4
+minibatch_size: 2048
+
+learning_rate: 0.0003
+gamma: 0.9995
+gae_lambda: 0.97
+clip_ratio: 0.2
+value_coefficient: 0.5
+entropy_coefficient: 0.01
+max_grad_norm: 0.5
+target_kl: 0.03
+
+hidden_size: 128
+initial_log_std: -0.35
+progress_reward_scale: 0.05
+cat_tracking_reward_scale: 0.50
+safe_exit_reward_scale: 0.005
+safe_exit_potential_samples: 64
+
+training_horizon_min: 72.0
+training_horizon_max: 120.0
+mouse_escape_reward: 1.0
+mouse_capture_penalty: 1.10
+mouse_block_penalty: 1.0
+cat_capture_reward: 1.0
+cat_escape_penalty: 1.0
+cat_block_reward: 0.0
+mouse_time_cost_rate: 0.0005
+historical_opponent_fraction: 0.0
+historical_snapshot_interval: 10
+historical_pool_max_size: 10
+
+curriculum_iterations: 70
+start_radius_min: 0.45
+start_radius_max: 0.80
+final_radius_min: 0.0
+final_radius_max: 0.90
+start_relative_angle_max: 0.60
+final_relative_angle_max: 3.1415926536
+
+log_interval: 1
+checkpoint_interval: 10
+evaluation_episodes: 50
+evaluation_horizons: [48.0, 96.0, 192.0]
+evaluation_seed: 20760716

@@ -48,6 +48,19 @@ class LearningTests(unittest.TestCase):
             },
             {"safe_exit_reward_scale": (0.0, 0.02)},
         )
+        for path, scale in (
+            ("configs/self_play_safe_exit_005.yaml", 0.005),
+            ("configs/self_play_safe_exit_010.yaml", 0.01),
+        ):
+            sweep_values = asdict(SelfPlayConfig.from_yaml(path))
+            self.assertEqual(
+                {
+                    name: (default_values[name], value)
+                    for name, value in sweep_values.items()
+                    if value != default_values[name]
+                },
+                {"safe_exit_reward_scale": (0.0, scale)},
+            )
         history = SelfPlayConfig.from_yaml("configs/self_play_history.yaml")
         self.assertAlmostEqual(history.gamma, 0.9995)
         self.assertAlmostEqual(history.historical_opponent_fraction, 0.30)
