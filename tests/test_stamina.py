@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import unittest
+from dataclasses import replace
 from pathlib import Path
+import unittest
 
 import numpy as np
 
@@ -44,6 +45,40 @@ class StaminaTests(unittest.TestCase):
         self.assertAlmostEqual(config.mouse_stamina.restart_threshold, 0.15)
         with self.assertRaises(ValueError):
             MouseStaminaConfig(restart_threshold=1.1)
+
+    def test_cost_sweep_configs_change_only_cost_rates(self) -> None:
+        baseline = GameConfig.from_yaml("configs/stamina.yaml")
+        for path, multiplier in (
+            ("configs/stamina_cost_2x.yaml", 2.0),
+            ("configs/stamina_cost_4x.yaml", 4.0),
+        ):
+            experiment = GameConfig.from_yaml(path)
+            self.assertEqual(
+                replace(
+                    experiment,
+                    mouse_stamina=replace(
+                        experiment.mouse_stamina,
+                        speed_cost_rate=baseline.mouse_stamina.speed_cost_rate,
+                        acceleration_cost_rate=(
+                            baseline.mouse_stamina.acceleration_cost_rate
+                        ),
+                        turning_cost_rate=baseline.mouse_stamina.turning_cost_rate,
+                    ),
+                ),
+                baseline,
+            )
+            self.assertAlmostEqual(
+                experiment.mouse_stamina.speed_cost_rate,
+                multiplier * baseline.mouse_stamina.speed_cost_rate,
+            )
+            self.assertAlmostEqual(
+                experiment.mouse_stamina.acceleration_cost_rate,
+                multiplier * baseline.mouse_stamina.acceleration_cost_rate,
+            )
+            self.assertAlmostEqual(
+                experiment.mouse_stamina.turning_cost_rate,
+                multiplier * baseline.mouse_stamina.turning_cost_rate,
+            )
 
     def test_disabled_stamina_preserves_legacy_motion(self) -> None:
         config = GameConfig(mouse_max_speed=0.5, mouse_max_acceleration=1.0)

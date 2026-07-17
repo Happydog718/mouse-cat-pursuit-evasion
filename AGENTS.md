@@ -236,8 +236,10 @@ events, gross speed/acceleration/turning costs, and gross recovery in scalar
 traces, vector episodes, training CSV, evaluation CSV, and training plots.
 A one-seed 20-iteration stamina smoke run and matched no-stamina run completed;
 see `docs/stamina_smoke_20260717.md`. The learned stamina mouse never exhausted,
-so this verifies integration but does not establish a stamina effect. Calibrate
-cost multipliers before multi-seed training or adding cat burst.
+so the 1x run verifies integration but does not establish a stamina effect.
+Controlled 2x and 4x runs bracketed the transition: 2x was weakly binding and
+4x produced 6.6% mean exhausted time in the last five training iterations.
+Run 3x next; select the physical regime before multi-seed training or cat burst.
 
 ### M0 - Repository foundation
 

@@ -52,7 +52,32 @@ this run does **not** show that stamina changed the physical game. Differences
 from the no-stamina run can also arise from stochastic training and the mouse
 actor's additional two input features.
 
-Before a full multi-seed study, run a controlled stamina-cost calibration (for
-example 1x/2x/4x cost multipliers) and select a range in which exhaustion is
-possible but not inevitable. Preserve the current 1x setting and the disabled
-version as controls. Do not add cat burst until the resource regime is chosen.
+## Cost-multiplier calibration
+
+The same seed, architecture, curriculum, and training configuration were then
+run with 2x and 4x speed, acceleration, and turning costs. Recovery, drag, and
+all non-stamina settings remained unchanged. Continuous full-thrust exhaustion
+times were 12.61, 6.36, and 3.24 for 1x, 2x, and 4x respectively.
+
+Last-five-iteration means:
+
+| Cost | Escape | Capture | Time | Terminal stamina | Exhausted fraction | Exhaustions/episode |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0x | 0.9881 | 0.0119 | 3.7442 | 1.0000 | 0.0000 | 0.0000 |
+| 1x | 0.9286 | 0.0714 | 3.3362 | 0.7812 | 0.0000 | 0.0000 |
+| 2x | 0.9608 | 0.0392 | 3.0868 | 0.6020 | 0.0054 | 0.0486 |
+| 4x | 0.9276 | 0.0724 | 3.1476 | 0.3965 | 0.0656 | 0.3247 |
+
+At horizon 48 in the ten-episode learned-vs-learned evaluation, 0x and 1x
+escaped 100%, 2x escaped 90%, and 4x escaped 100%. Only 4x had evaluation-time
+exhaustion: 3.67% mean exhausted time and 0.2 exhaustion events per episode.
+These ten-episode outcome rates are descriptive only.
+
+The heuristic orbit-dash mouse provides a stronger mechanics check. Against
+the 4x learned cat, its horizon-48 block rate was 70% and exhausted fraction
+was 50.6%, compared with 20% and 19.6% at 2x. Thus the resource mechanism is
+material at 4x and only weakly active for the learned mouse at 2x.
+
+The desired transition lies between 2x and 4x. A 3x run is the next calibration
+point. Do not choose a multiplier from these one-seed win rates; choose it from
+the intended physical regime, then perform multi-seed outcome validation.
