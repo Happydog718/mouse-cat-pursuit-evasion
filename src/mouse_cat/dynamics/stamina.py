@@ -15,6 +15,10 @@ class MouseResourceStep:
     stamina: np.ndarray
     exhausted: np.ndarray
     velocity_clipped: np.ndarray
+    speed_cost: np.ndarray
+    acceleration_cost: np.ndarray
+    turning_cost: np.ndarray
+    recovery: np.ndarray
 
 
 def _clip_vector_norm(values: np.ndarray, maximum: float) -> tuple[np.ndarray, np.ndarray]:
@@ -60,6 +64,10 @@ def advance_mouse_resources(
             stamina=energy.copy(),
             exhausted=exhausted_before.copy(),
             velocity_clipped=velocity_clipped,
+            speed_cost=np.zeros_like(energy),
+            acceleration_cost=np.zeros_like(energy),
+            turning_cost=np.zeros_like(energy),
+            recovery=np.zeros_like(energy),
         )
 
     active = np.where(exhausted_before[..., None], 0.0, command)
@@ -108,19 +116,29 @@ def advance_mouse_resources(
         1.0,
     )
 
-    depletion = (
+    speed_cost = (
         stamina_config.speed_cost_rate
         * speed_ratio**stamina_config.speed_cost_exponent
-        + stamina_config.acceleration_cost_rate * effort**2
-        + stamina_config.turning_cost_rate * lateral_effort**2
+        * step_dt
+    )
+    acceleration_cost = (
+        stamina_config.acceleration_cost_rate * effort**2 * step_dt
+    )
+    turning_cost = (
+        stamina_config.turning_cost_rate * lateral_effort**2 * step_dt
     )
     recovery = (
         stamina_config.recovery_rate
         * (1.0 - energy)
         * (1.0 - speed_ratio) ** 2
         * (1.0 - effort) ** 2
+        * step_dt
     )
-    next_energy = np.clip(energy + (recovery - depletion) * step_dt, 0.0, 1.0)
+    next_energy = np.clip(
+        energy + recovery - speed_cost - acceleration_cost - turning_cost,
+        0.0,
+        1.0,
+    )
     next_exhausted = exhausted_before.copy()
     next_exhausted = np.where(
         ~exhausted_before & (next_energy <= 1e-12), True, next_exhausted
@@ -137,4 +155,8 @@ def advance_mouse_resources(
         stamina=next_energy,
         exhausted=next_exhausted,
         velocity_clipped=velocity_clipped,
+        speed_cost=speed_cost,
+        acceleration_cost=acceleration_cost,
+        turning_cost=turning_cost,
+        recovery=recovery,
     )

@@ -102,15 +102,19 @@ class MouseCatEnv:
             mouse_step.state.position,
             self.config.radius,
         )
+        effective_mouse_step = mouse_step
+        effective_dt = dt
 
         if fraction is not None:
-            contact_mouse = integrate_mouse(
+            effective_dt = dt * fraction
+            contact_step = integrate_mouse(
                 state_before.mouse, mouse_action, self.config, dt * fraction
-            ).state
+            )
+            effective_mouse_step = contact_step
             next_state, result = self._shore_contact_state(
                 state_before,
                 mouse_step.state,
-                contact_mouse,
+                contact_step.state,
                 cat_step.angular_velocity,
                 dt,
                 fraction,
@@ -155,6 +159,16 @@ class MouseCatEnv:
             cat_reward=cat_reward,
             mouse_action_clipped=mouse_action_clipped,
             cat_action_clipped=cat_action_clipped,
+            mouse_speed_cost=effective_mouse_step.speed_cost,
+            mouse_acceleration_cost=effective_mouse_step.acceleration_cost,
+            mouse_turning_cost=effective_mouse_step.turning_cost,
+            mouse_recovery=effective_mouse_step.recovery,
+            mouse_exhausted_duration=(
+                effective_dt if state_before.mouse.exhausted else 0.0
+            ),
+            mouse_exhaustion_event=(
+                not state_before.mouse.exhausted and next_state.mouse.exhausted
+            ),
         )
         self.trace.transitions.append(record)
         if result is not None:

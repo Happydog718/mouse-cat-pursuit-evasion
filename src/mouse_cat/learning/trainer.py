@@ -46,6 +46,14 @@ class TrainingRow:
     mean_terminal_time: float
     mean_mouse_return: float
     mean_cat_return: float
+    mean_terminal_stamina: float
+    mean_minimum_stamina: float
+    mean_exhausted_fraction: float
+    mean_exhaustion_count: float
+    mean_speed_cost: float
+    mean_acceleration_cost: float
+    mean_turning_cost: float
+    mean_recovery: float
     mouse_policy_loss: float
     mouse_value_loss: float
     mouse_entropy: float
@@ -175,6 +183,9 @@ class SelfPlayTrainer:
                     f"pool={row.history_pool_size} "
                     f"hist=[{row.mouse_history_opponent_fraction:.2f},"
                     f"{row.cat_history_opponent_fraction:.2f}] "
+                    f"stam=[{row.mean_terminal_stamina:.2f},"
+                    f"{row.mean_minimum_stamina:.2f}] "
+                    f"exhaust={row.mean_exhausted_fraction:.2f} "
                     f"elapsed={row.elapsed_seconds:.1f}s",
                     flush=True,
                 )
@@ -391,9 +402,30 @@ class SelfPlayTrainer:
             mean_time = np.mean([item.terminal_time for item in completed])
             mean_return = np.mean([item.shaped_mouse_return for item in completed])
             mean_cat_return = np.mean([item.shaped_cat_return for item in completed])
+            terminal_stamina = np.mean(
+                [item.terminal_stamina for item in completed]
+            )
+            minimum_stamina = np.mean(
+                [item.minimum_stamina for item in completed]
+            )
+            exhausted_fraction = np.mean(
+                [item.exhausted_fraction for item in completed]
+            )
+            exhaustion_count = np.mean(
+                [item.exhaustion_count for item in completed]
+            )
+            speed_cost = np.mean([item.speed_cost for item in completed])
+            acceleration_cost = np.mean(
+                [item.acceleration_cost for item in completed]
+            )
+            turning_cost = np.mean([item.turning_cost for item in completed])
+            recovery = np.mean([item.recovery for item in completed])
         else:
             mouse_win_rate = capture_rate = block_rate = mean_time = mean_return = 0.0
             mean_cat_return = 0.0
+            terminal_stamina = minimum_stamina = exhausted_fraction = float("nan")
+            exhaustion_count = speed_cost = acceleration_cost = float("nan")
+            turning_cost = recovery = float("nan")
         return TrainingRow(
             iteration=iteration,
             decision_transitions=transitions,
@@ -412,6 +444,14 @@ class SelfPlayTrainer:
             mean_terminal_time=float(mean_time),
             mean_mouse_return=float(mean_return),
             mean_cat_return=float(mean_cat_return),
+            mean_terminal_stamina=float(terminal_stamina),
+            mean_minimum_stamina=float(minimum_stamina),
+            mean_exhausted_fraction=float(exhausted_fraction),
+            mean_exhaustion_count=float(exhaustion_count),
+            mean_speed_cost=float(speed_cost),
+            mean_acceleration_cost=float(acceleration_cost),
+            mean_turning_cost=float(turning_cost),
+            mean_recovery=float(recovery),
             mouse_policy_loss=mouse_metrics.policy_loss,
             mouse_value_loss=mouse_metrics.value_loss,
             mouse_entropy=mouse_metrics.entropy,

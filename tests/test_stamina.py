@@ -74,6 +74,8 @@ class StaminaTests(unittest.TestCase):
         )
         self.assertAlmostEqual(1.0 - slow.state.stamina, 0.01)
         self.assertAlmostEqual(1.0 - fast.state.stamina, 0.08)
+        self.assertAlmostEqual(slow.speed_cost, 0.01)
+        self.assertAlmostEqual(fast.speed_cost, 0.08)
 
         resting = integrate_mouse(
             MouseState((0.0, 0.0), (0.0, 0.0), stamina=0.25),
@@ -93,6 +95,7 @@ class StaminaTests(unittest.TestCase):
         straight = integrate_mouse(state, MouseAction((0.0, 0.0)), config, 0.1)
         turning = integrate_mouse(state, MouseAction((0.0, 0.5)), config, 0.1)
         self.assertLess(turning.state.stamina, straight.state.stamina)
+        self.assertGreater(turning.turning_cost, 0.0)
 
     def test_exhaustion_disables_thrust_but_does_not_zero_velocity(self) -> None:
         config = stamina_config()
@@ -168,6 +171,7 @@ class StaminaTests(unittest.TestCase):
         self.assertAlmostEqual(output.state.time, 0.5)
         # speed ratio 0.2, cubic cost 0.008, integrated for 0.5 time units.
         self.assertAlmostEqual(output.state.mouse.stamina, 0.996)
+        self.assertAlmostEqual(env.trace.transitions[-1].mouse_speed_cost, 0.004)
 
     def test_vector_environment_matches_resource_dynamics_and_inputs(self) -> None:
         game = stamina_config(initial_stamina=0.7)
@@ -227,6 +231,8 @@ class StaminaTests(unittest.TestCase):
             curriculum_iterations=1,
             checkpoint_interval=1,
             evaluation_episodes=1,
+            training_horizon_min=0.2,
+            training_horizon_max=0.2,
         )
         output = Path("outputs") / "test" / "stamina_self_play"
         trainer = SelfPlayTrainer(stamina_config(), training, output)
@@ -234,6 +240,9 @@ class StaminaTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(trainer.mouse.observation_size, 8)
         self.assertEqual(trainer.mouse.critic_state_size, 9)
+        self.assertGreater(rows[0].completed_episodes, 0)
+        self.assertTrue(np.isfinite(rows[0].mean_terminal_stamina))
+        self.assertTrue(np.isfinite(rows[0].mean_acceleration_cost))
         self.assertTrue((output / "checkpoints" / "final.pt").exists())
 
 

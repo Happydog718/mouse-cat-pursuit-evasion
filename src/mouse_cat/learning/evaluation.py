@@ -29,6 +29,14 @@ class EvaluationRow:
     block_rate: float
     mean_escape_time: float | None
     mean_capture_time: float | None
+    mean_terminal_stamina: float
+    mean_minimum_stamina: float
+    mean_exhausted_fraction: float
+    mean_exhaustion_count: float
+    mean_speed_cost: float
+    mean_acceleration_cost: float
+    mean_turning_cost: float
+    mean_recovery: float
 
 
 def evaluate_checkpoint(
@@ -84,6 +92,14 @@ def _evaluate_matchup(
     winners: list[str] = []
     reasons: list[str] = []
     terminal_times: list[float] = []
+    terminal_stamina: list[float] = []
+    minimum_stamina: list[float] = []
+    exhausted_fraction: list[float] = []
+    exhaustion_count: list[int] = []
+    speed_cost: list[float] = []
+    acceleration_cost: list[float] = []
+    turning_cost: list[float] = []
+    recovery: list[float] = []
 
     for episode in range(episodes):
         radius = math.sqrt(float(rng.uniform(0.0, 0.9**2))) * base.radius
@@ -122,6 +138,38 @@ def _evaluate_matchup(
         winners.append(result.winner)
         reasons.append(result.reason.value)
         terminal_times.append(result.terminal_time)
+        terminal_stamina.append(trace.states[-1].mouse.stamina)
+        minimum_stamina.append(
+            min(state.mouse.stamina for state in trace.states)
+        )
+        exhausted_time = sum(
+            transition.mouse_exhausted_duration
+            for transition in trace.transitions
+        )
+        exhausted_fraction.append(
+            exhausted_time / max(result.terminal_time, 1e-12)
+        )
+        exhaustion_count.append(
+            sum(
+                transition.mouse_exhaustion_event
+                for transition in trace.transitions
+            )
+        )
+        speed_cost.append(
+            sum(transition.mouse_speed_cost for transition in trace.transitions)
+        )
+        acceleration_cost.append(
+            sum(
+                transition.mouse_acceleration_cost
+                for transition in trace.transitions
+            )
+        )
+        turning_cost.append(
+            sum(transition.mouse_turning_cost for transition in trace.transitions)
+        )
+        recovery.append(
+            sum(transition.mouse_recovery for transition in trace.transitions)
+        )
 
     escapes = sum(winner == "mouse" for winner in winners)
     captures = sum(reason == "mouse_captured" for reason in reasons)
@@ -145,4 +193,12 @@ def _evaluate_matchup(
         block_rate=blocks / episodes,
         mean_escape_time=float(np.mean(escape_times)) if escape_times else None,
         mean_capture_time=float(np.mean(capture_times)) if capture_times else None,
+        mean_terminal_stamina=float(np.mean(terminal_stamina)),
+        mean_minimum_stamina=float(np.mean(minimum_stamina)),
+        mean_exhausted_fraction=float(np.mean(exhausted_fraction)),
+        mean_exhaustion_count=float(np.mean(exhaustion_count)),
+        mean_speed_cost=float(np.mean(speed_cost)),
+        mean_acceleration_cost=float(np.mean(acceleration_cost)),
+        mean_turning_cost=float(np.mean(turning_cost)),
+        mean_recovery=float(np.mean(recovery)),
     )

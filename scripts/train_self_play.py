@@ -80,7 +80,10 @@ def main() -> None:
         print(
             f"eval T={row.horizon:g} {row.mouse_policy} vs {row.cat_policy}: "
             f"escape={row.escape_rate:.3f} capture={row.capture_rate:.3f} "
-            f"block={row.block_rate:.3f}",
+            f"block={row.block_rate:.3f} "
+            f"stamina=[{row.mean_terminal_stamina:.3f},"
+            f"{row.mean_minimum_stamina:.3f}] "
+            f"exhaust={row.mean_exhausted_fraction:.3f}",
             flush=True,
         )
     print(f"checkpoint: {checkpoint.resolve()}")

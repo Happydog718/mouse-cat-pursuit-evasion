@@ -19,6 +19,12 @@ class TransitionRecord:
     cat_reward: float
     mouse_action_clipped: bool
     cat_action_clipped: bool
+    mouse_speed_cost: float
+    mouse_acceleration_cost: float
+    mouse_turning_cost: float
+    mouse_recovery: float
+    mouse_exhausted_duration: float
+    mouse_exhaustion_event: bool
 
 
 @dataclass(slots=True)
@@ -30,4 +36,3 @@ class EpisodeTrace:
     @property
     def states(self) -> list[GameState]:
         return [self.initial_state, *(item.state_after for item in self.transitions)]
-

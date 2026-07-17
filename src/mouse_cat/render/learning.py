@@ -24,8 +24,16 @@ def plot_training_history(
     radius_min = np.array([row.radius_min for row in rows])
     radius_max = np.array([row.radius_max for row in rows])
     relative_angle = np.array([row.relative_angle_max / np.pi for row in rows])
+    terminal_stamina = np.array([row.mean_terminal_stamina for row in rows])
+    minimum_stamina = np.array([row.mean_minimum_stamina for row in rows])
+    exhausted = np.array([row.mean_exhausted_fraction for row in rows])
+    speed_cost = np.array([row.mean_speed_cost for row in rows])
+    acceleration_cost = np.array([row.mean_acceleration_cost for row in rows])
+    turning_cost = np.array([row.mean_turning_cost for row in rows])
+    recovery = np.array([row.mean_recovery for row in rows])
 
-    figure, (axis_outcome, axis_curriculum) = plt.subplots(1, 2, figsize=(11, 4.6))
+    figure, axes = plt.subplots(2, 2, figsize=(11, 8.2))
+    axis_outcome, axis_stamina, axis_curriculum, axis_energy = axes.flat
     axis_outcome.plot(iteration, mouse_win, alpha=0.35, color="tab:blue")
     axis_outcome.plot(iteration, _moving_average(mouse_win, 7), label="mouse win rate")
     axis_outcome.plot(iteration, _moving_average(capture, 7), label="capture rate")
@@ -38,6 +46,18 @@ def plot_training_history(
     )
     axis_outcome.grid(alpha=0.3)
     axis_outcome.legend()
+
+    axis_stamina.plot(iteration, terminal_stamina, label="terminal stamina")
+    axis_stamina.plot(iteration, minimum_stamina, label="minimum stamina")
+    axis_stamina.plot(iteration, exhausted, label="exhausted time fraction")
+    axis_stamina.set(
+        xlabel="iteration",
+        ylabel="episode mean",
+        ylim=(-0.03, 1.03),
+        title="Mouse resource state",
+    )
+    axis_stamina.grid(alpha=0.3)
+    axis_stamina.legend()
 
     axis_curriculum.fill_between(
         iteration, radius_min, radius_max, alpha=0.3, label="initial radius range"
@@ -58,6 +78,18 @@ def plot_training_history(
     )
     axis_curriculum.grid(alpha=0.3)
     axis_curriculum.legend()
+
+    axis_energy.plot(iteration, speed_cost, label="speed cost")
+    axis_energy.plot(iteration, acceleration_cost, label="acceleration cost")
+    axis_energy.plot(iteration, turning_cost, label="turning cost")
+    axis_energy.plot(iteration, recovery, label="recovery")
+    axis_energy.set(
+        xlabel="iteration",
+        ylabel="mean cumulative amount / episode",
+        title="Mouse stamina budget",
+    )
+    axis_energy.grid(alpha=0.3)
+    axis_energy.legend()
     figure.tight_layout()
     if output_path is not None:
         path = Path(output_path)

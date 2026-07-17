@@ -1,0 +1,17 @@
+# Short integration experiment, not a converged policy or scientific control.
+seed: 20260717
+device: cuda
+num_envs: 64
+action_repeat: 5
+rollout_steps: 256
+iterations: 20
+ppo_epochs: 4
+minibatch_size: 2048
+
+curriculum_iterations: 15
+training_horizon_min: 48.0
+training_horizon_max: 72.0
+
+checkpoint_interval: 10
+evaluation_episodes: 10
+evaluation_horizons: [24.0, 48.0]

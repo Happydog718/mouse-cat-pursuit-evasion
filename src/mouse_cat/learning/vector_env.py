@@ -59,6 +59,14 @@ class CompletedEpisode:
     decision_steps: int
     shaped_mouse_return: float
     shaped_cat_return: float
+    terminal_stamina: float
+    minimum_stamina: float
+    exhausted_fraction: float
+    exhaustion_count: int
+    speed_cost: float
+    acceleration_cost: float
+    turning_cost: float
+    recovery: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +103,13 @@ class VectorMouseCatEnv:
         self.decision_steps = np.zeros(self.num_envs, dtype=np.int32)
         self.episode_mouse_return = np.zeros(self.num_envs, dtype=np.float64)
         self.episode_cat_return = np.zeros(self.num_envs, dtype=np.float64)
+        self.episode_minimum_stamina = np.ones(self.num_envs, dtype=np.float64)
+        self.episode_exhausted_time = np.zeros(self.num_envs, dtype=np.float64)
+        self.episode_exhaustion_count = np.zeros(self.num_envs, dtype=np.int32)
+        self.episode_speed_cost = np.zeros(self.num_envs, dtype=np.float64)
+        self.episode_acceleration_cost = np.zeros(self.num_envs, dtype=np.float64)
+        self.episode_turning_cost = np.zeros(self.num_envs, dtype=np.float64)
+        self.episode_recovery = np.zeros(self.num_envs, dtype=np.float64)
         self.radius_min = training.start_radius_min
         self.radius_max = training.start_radius_max
         self.relative_angle_max = training.start_relative_angle_max
@@ -153,6 +168,13 @@ class VectorMouseCatEnv:
         self.decision_steps[indices] = 0
         self.episode_mouse_return[indices] = 0.0
         self.episode_cat_return[indices] = 0.0
+        self.episode_minimum_stamina[indices] = self.mouse_stamina[indices]
+        self.episode_exhausted_time[indices] = 0.0
+        self.episode_exhaustion_count[indices] = 0
+        self.episode_speed_cost[indices] = 0.0
+        self.episode_acceleration_cost[indices] = 0.0
+        self.episode_turning_cost[indices] = 0.0
+        self.episode_recovery[indices] = 0.0
 
     def observations(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         radius = self.game.radius
@@ -260,6 +282,13 @@ class VectorMouseCatEnv:
                 self.game,
                 self.game.dt,
             )
+            effective_stamina = resource_step.stamina.copy()
+            effective_exhausted = resource_step.exhausted.copy()
+            effective_speed_cost = resource_step.speed_cost.copy()
+            effective_acceleration_cost = resource_step.acceleration_cost.copy()
+            effective_turning_cost = resource_step.turning_cost.copy()
+            effective_recovery = resource_step.recovery.copy()
+            effective_duration = np.full(indices.size, self.game.dt)
             velocity = resource_step.velocity
             p1 = p0 + velocity * self.game.dt
             cat1 = _wrap_angles(cat0 + angular_velocity[indices] * self.game.dt)
@@ -307,6 +336,15 @@ class VectorMouseCatEnv:
                     self.game,
                     self.game.dt * fraction,
                 )
+                effective_stamina[crossed_local] = contact_resource.stamina
+                effective_exhausted[crossed_local] = contact_resource.exhausted
+                effective_speed_cost[crossed_local] = contact_resource.speed_cost
+                effective_acceleration_cost[crossed_local] = (
+                    contact_resource.acceleration_cost
+                )
+                effective_turning_cost[crossed_local] = contact_resource.turning_cost
+                effective_recovery[crossed_local] = contact_resource.recovery
+                effective_duration[crossed_local] = self.game.dt * fraction
 
                 self.mouse_position[crossed_indices] = contact
                 self.mouse_velocity[crossed_indices] = contact_resource.velocity
@@ -332,6 +370,20 @@ class VectorMouseCatEnv:
                     self.time[crossed_indices] + self.game.dt * fraction
                 )
                 active[crossed_indices] = False
+
+            self.episode_minimum_stamina[indices] = np.minimum(
+                self.episode_minimum_stamina[indices], effective_stamina
+            )
+            self.episode_exhausted_time[indices] += (
+                exhausted0.astype(np.float64) * effective_duration
+            )
+            self.episode_exhaustion_count[indices] += (
+                ~exhausted0 & effective_exhausted
+            ).astype(np.int32)
+            self.episode_speed_cost[indices] += effective_speed_cost
+            self.episode_acceleration_cost[indices] += effective_acceleration_cost
+            self.episode_turning_cost[indices] += effective_turning_cost
+            self.episode_recovery[indices] += effective_recovery
 
             surviving = indices[~crossed_local]
             if surviving.size:
@@ -429,6 +481,17 @@ class VectorMouseCatEnv:
                     decision_steps=int(self.decision_steps[index]),
                     shaped_mouse_return=float(self.episode_mouse_return[index]),
                     shaped_cat_return=float(self.episode_cat_return[index]),
+                    terminal_stamina=float(self.mouse_stamina[index]),
+                    minimum_stamina=float(self.episode_minimum_stamina[index]),
+                    exhausted_fraction=float(
+                        self.episode_exhausted_time[index]
+                        / max(terminal_time[index], 1e-12)
+                    ),
+                    exhaustion_count=int(self.episode_exhaustion_count[index]),
+                    speed_cost=float(self.episode_speed_cost[index]),
+                    acceleration_cost=float(self.episode_acceleration_cost[index]),
+                    turning_cost=float(self.episode_turning_cost[index]),
+                    recovery=float(self.episode_recovery[index]),
                 )
             )
 

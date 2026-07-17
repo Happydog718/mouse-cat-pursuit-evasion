@@ -18,6 +18,10 @@ class MouseIntegration:
     acceleration_clipped: bool
     velocity_clipped: bool
     passive_acceleration: np.ndarray
+    speed_cost: float
+    acceleration_cost: float
+    turning_cost: float
+    recovery: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +63,10 @@ def integrate_mouse(
         acceleration_clipped=acceleration_clipped,
         velocity_clipped=bool(resource_step.velocity_clipped),
         passive_acceleration=resource_step.passive_acceleration,
+        speed_cost=float(resource_step.speed_cost),
+        acceleration_cost=float(resource_step.acceleration_cost),
+        turning_cost=float(resource_step.turning_cost),
+        recovery=float(resource_step.recovery),
     )
 
 

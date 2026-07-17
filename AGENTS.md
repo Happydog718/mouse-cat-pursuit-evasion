@@ -231,6 +231,13 @@ per episode, and excluded from current-policy PPO updates with transition
 masks. Recurrent actors are not implemented yet. Sweep results measure
 the chosen heuristic policies and must not
 be described as an optimal game value or equilibrium.
+Resource diagnostics record terminal/minimum stamina, exhausted time and
+events, gross speed/acceleration/turning costs, and gross recovery in scalar
+traces, vector episodes, training CSV, evaluation CSV, and training plots.
+A one-seed 20-iteration stamina smoke run and matched no-stamina run completed;
+see `docs/stamina_smoke_20260717.md`. The learned stamina mouse never exhausted,
+so this verifies integration but does not establish a stamina effect. Calibrate
+cost multipliers before multi-seed training or adding cat burst.
 
 ### M0 - Repository foundation
 

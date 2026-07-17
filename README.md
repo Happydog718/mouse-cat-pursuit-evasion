@@ -74,6 +74,13 @@ The parameters are an initial calibration, not a biological claim. Future
 experiments should sweep the cost, recovery, drag, and restart values rather
 than fitting conclusions to this one setting.
 
+Training and evaluation CSV files report terminal/minimum stamina, exhausted
+time fraction, exhaustion count, cumulative speed/acceleration/turning costs,
+and cumulative recovery. The training plot includes resource-state and energy-
+budget panels. A reproducible 20-iteration integration run and its limitations
+are documented in
+[docs/stamina_smoke_20260717.md](docs/stamina_smoke_20260717.md).
+
 ## Run repeated parameter experiments
 
 The default sweep varies the cat/mouse linear speed ratio, mouse initial

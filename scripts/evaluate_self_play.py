@@ -52,7 +52,10 @@ def main() -> None:
         print(
             f"T={row.horizon:>5g} {row.mouse_policy:>10s} vs {row.cat_policy:<10s} "
             f"escape={row.escape_rate:.3f} capture={row.capture_rate:.3f} "
-            f"block={row.block_rate:.3f}"
+            f"block={row.block_rate:.3f} "
+            f"stamina=[{row.mean_terminal_stamina:.3f},"
+            f"{row.mean_minimum_stamina:.3f}] "
+            f"exhaust={row.mean_exhausted_fraction:.3f}"
         )
     print(f"results: {args.output.resolve()}")
 
