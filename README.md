@@ -264,3 +264,24 @@ scales recover fixed-opponent performance but fail to suppress looping; beta
 `0.02` suppresses looping but reduces fixed-opponent escape to `51.6%`. No
 tested scale achieves both objectives, so further scalar tuning of this direct
 time-margin potential is not the next priority.
+
+### Cat-speed experiment
+
+`configs/base_cat_ratio_3.yaml` and `configs/base_cat_ratio_4.yaml` change only
+the cat maximum angular speed to `0.72` and `0.96`, giving cat/mouse maximum
+speed ratios `3.0` and `4.0`; the original ratio is approximately `3.542`.
+Both experiments use the original PPO rewards, `gae_lambda = 0.97`, no history
+pool, and no safe-exit potential.
+
+At horizon 192, lowering the ratio to `3.0` changed learned-vs-learned
+escape/capture/block from `64.8% / 13.2% / 22.0%` to
+`86.4% / 6.4% / 7.2%`. Four seeds had zero block, while one retained 36%, so
+additional physical advantage greatly reduces but does not eliminate the
+learning attractor. Raising the ratio to `4.0` produced
+`30.4% / 12.8% / 56.8%`; every seed blocked between 34% and 86%.
+
+In contrast, learned-mouse escape against the fixed intercept cat stayed near
+constant across ratios `3.0`, `3.542`, and `4.0` (`73.6%`, `71.6%`, and
+`73.2%`), with zero horizon-192 block at both new ratios. The strong speed
+effect is therefore specific to coupled learned-vs-learned behavior rather
+than a simple monotonic loss of physical escapability.

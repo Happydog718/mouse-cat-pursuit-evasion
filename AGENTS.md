@@ -306,6 +306,16 @@ be described as an optimal game value or equilibrium.
   zero learned-vs-learned block but only 51.6% fixed-intercept escape. Do not
   continue hand-tuning this scalar without changing the underlying generic
   learning mechanism.
+- A controlled cat-speed sweep changes only cat angular speed: ratio `3.0`
+  uses `0.72`, the baseline ratio `3.542` uses `0.85`, and ratio `4.0` uses
+  `0.96`. Horizon-192 learned-vs-learned escape/capture/block was
+  `86.4% / 6.4% / 7.2%`, `64.8% / 13.2% / 22.0%`, and
+  `30.4% / 12.8% / 56.8%`, respectively. At ratio 3.0 four seeds had zero
+  block and one had 36%; at ratio 4.0 every seed blocked between 34% and 86%.
+  Learned-mouse escape against the fixed intercept cat remained approximately
+  constant (`73.6%`, `71.6%`, `73.2%`) and both new ratios had zero block in
+  that matchup. Speed advantage strongly changes the coupled-policy attractor
+  but does not by itself solve seed reliability.
 - Next learning work should improve exploration or opponent diversity without
   phase-specific rewards. Preserve the latest-only zero-potential run as the
   control.

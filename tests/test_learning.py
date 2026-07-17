@@ -65,6 +65,27 @@ class LearningTests(unittest.TestCase):
         self.assertAlmostEqual(history.gamma, 0.9995)
         self.assertAlmostEqual(history.historical_opponent_fraction, 0.30)
 
+    def test_cat_speed_experiments_change_only_speed_ratio(self) -> None:
+        baseline = asdict(GameConfig.from_yaml("configs/base.yaml"))
+        for path, ratio in (
+            ("configs/base_cat_ratio_3.yaml", 3.0),
+            ("configs/base_cat_ratio_4.yaml", 4.0),
+        ):
+            experiment = asdict(GameConfig.from_yaml(path))
+            self.assertEqual(
+                {
+                    name: (baseline[name], value)
+                    for name, value in experiment.items()
+                    if value != baseline[name]
+                },
+                {
+                    "cat_max_angular_speed": (
+                        baseline["cat_max_angular_speed"],
+                        ratio * baseline["mouse_max_speed"] / baseline["radius"],
+                    )
+                },
+            )
+
     def test_safe_exit_potential_is_center_safe_and_rewards_time_margin(self) -> None:
         game = GameConfig()
         center = np.zeros((2, 2))
