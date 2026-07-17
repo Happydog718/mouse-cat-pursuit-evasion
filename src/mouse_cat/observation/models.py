@@ -2,7 +2,22 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from mouse_cat.core.state import CatState, MouseState
+from numpy.typing import NDArray
+import numpy as np
+
+from mouse_cat.core.state import CatState, MouseState, readonly_vec2
+
+
+@dataclass(frozen=True, slots=True)
+class ObservedMouseKinematics:
+    """Opponent-visible mouse state; internal stamina is deliberately absent."""
+
+    position: NDArray[np.float64]
+    velocity: NDArray[np.float64]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "position", readonly_vec2(self.position))
+        object.__setattr__(self, "velocity", readonly_vec2(self.velocity))
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,7 +31,7 @@ class MouseObservation:
 class CatObservation:
     time: float
     self_state: CatState
-    observed_mouse: MouseState
+    observed_mouse: ObservedMouseKinematics
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,8 +43,10 @@ class ObservationPair:
 def full_observations(time: float, mouse: MouseState, cat: CatState) -> ObservationPair:
     # Reconstructing states creates independent, read-only NumPy buffers. This
     # prevents a policy from mutating simulator state through its observation.
-    mouse_self = MouseState(mouse.position, mouse.velocity, mouse.stamina)
-    mouse_seen = MouseState(mouse.position, mouse.velocity, mouse.stamina)
+    mouse_self = MouseState(
+        mouse.position, mouse.velocity, mouse.stamina, mouse.exhausted
+    )
+    mouse_seen = ObservedMouseKinematics(mouse.position, mouse.velocity)
     cat_self = CatState(
         cat.angle,
         cat.angular_velocity,
@@ -48,4 +65,3 @@ def full_observations(time: float, mouse: MouseState, cat: CatState) -> Observat
         mouse=MouseObservation(time, mouse_self, cat_seen),
         cat=CatObservation(time, cat_self, mouse_seen),
     )
-

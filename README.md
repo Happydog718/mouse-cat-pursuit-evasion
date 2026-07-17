@@ -3,7 +3,7 @@
 A simulator and PPO self-play baseline for the circular-pool mouse-and-cat
 pursuit-evasion game.
 
-The current M1 implementation includes:
+The current implementation includes:
 
 - Cartesian, acceleration-limited mouse dynamics;
 - cat motion restricted to the circular boundary;
@@ -13,10 +13,15 @@ The current M1 implementation includes:
 - radial/orbit-dash mouse baselines;
 - current-angle and velocity-ray intercept cat baselines;
 - deterministic episode traces and trajectory diagnostics.
+- an optional mouse stamina reserve with nonlinear speed, acceleration, and
+  turning costs;
+- exhaustion hysteresis, passive exhausted-state drag, and low-speed recovery;
+- matching stamina dynamics in the deterministic and vectorized RL environments.
 
-Stamina, burst modes, delayed observations, and belief estimation remain later
-milestones. The current learning baseline addresses the no-delay classical
-game with continuous actions.
+Cat burst modes, delayed observations, and belief estimation remain later
+milestones. The current learning baseline addresses the no-delay game with
+continuous actions. Stamina is disabled in `configs/base.yaml`, so previous
+classical and learning results remain reproducible.
 
 ## Run one episode
 
@@ -46,6 +51,28 @@ require `pytest`:
 ```powershell
 D:\ANACONDA\envs\py310\python.exe -m unittest discover -t . -s tests -v
 ```
+
+## Mouse stamina
+
+Use [configs/stamina.yaml](configs/stamina.yaml) to enable the first resource
+mechanic. Stamina does not continuously reduce maximum speed or maximum
+acceleration. While energy remains, the mouse retains its full actuator limits.
+Energy drains from cubic normalized speed, squared acceleration effort, and an
+extra squared lateral-turning effort. Rest or low-speed coasting restores it.
+
+At zero stamina, active acceleration is disabled. Existing velocity is not
+clipped; passive drag slows the mouse until energy reaches the restart
+threshold, after which full control returns. The mouse actor observes its own
+normalized stamina and exhausted flag, while the cat does not receive them.
+Run the deterministic smoke check with:
+
+```powershell
+D:\ANACONDA\envs\py310\python.exe scripts\check_stamina.py
+```
+
+The parameters are an initial calibration, not a biological claim. Future
+experiments should sweep the cost, recovery, drag, and restart values rather
+than fitting conclusions to this one setting.
 
 ## Run repeated parameter experiments
 

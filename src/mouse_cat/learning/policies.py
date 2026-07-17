@@ -82,12 +82,21 @@ class LearnedMousePolicy:
             self._remaining -= 1
             return self._last_action
         values = _mouse_observation_vector(observation, self.config)
-        if self.model.observation_size == 7:
+        if self.model.observation_size == 8:
+            values = np.append(
+                values,
+                (observation.self_state.stamina, observation.self_state.exhausted),
+            ).astype(np.float32)
+        elif self.model.observation_size == 7:
             # First-generation checkpoints observed the fixed deadline.
             remaining = np.clip(
                 1.0 - observation.time / self.config.max_time, 0.0, 1.0
             )
             values = np.append(values, remaining).astype(np.float32)
+        elif self.model.observation_size != 6:
+            raise ValueError(
+                f"unsupported mouse observation size {self.model.observation_size}"
+            )
         vector = torch.as_tensor(
             values,
             device=self.device,

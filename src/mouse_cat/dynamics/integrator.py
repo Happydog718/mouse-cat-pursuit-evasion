@@ -8,6 +8,7 @@ from mouse_cat.core.action import CatAction, MouseAction
 from mouse_cat.core.config import GameConfig
 from mouse_cat.core.geometry import clip_norm, wrap_angle
 from mouse_cat.core.state import CatState, MouseState
+from mouse_cat.dynamics.stamina import advance_mouse_resources
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,6 +17,7 @@ class MouseIntegration:
     acceleration: np.ndarray
     acceleration_clipped: bool
     velocity_clipped: bool
+    passive_acceleration: np.ndarray
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,14 +38,27 @@ def integrate_mouse(
     acceleration, acceleration_clipped = clip_norm(
         action.acceleration, config.mouse_max_acceleration
     )
-    proposed_velocity = state.velocity + acceleration * dt
-    velocity, velocity_clipped = clip_norm(proposed_velocity, config.mouse_max_speed)
+    resource_step = advance_mouse_resources(
+        state.velocity,
+        acceleration,
+        np.asarray(state.stamina),
+        np.asarray(state.exhausted),
+        config,
+        dt,
+    )
+    velocity = resource_step.velocity
     position = state.position + velocity * dt
     return MouseIntegration(
-        state=MouseState(position=position, velocity=velocity, stamina=state.stamina),
-        acceleration=acceleration,
+        state=MouseState(
+            position=position,
+            velocity=velocity,
+            stamina=float(resource_step.stamina),
+            exhausted=bool(resource_step.exhausted),
+        ),
+        acceleration=resource_step.active_acceleration,
         acceleration_clipped=acceleration_clipped,
-        velocity_clipped=velocity_clipped,
+        velocity_clipped=bool(resource_step.velocity_clipped),
+        passive_acceleration=resource_step.passive_acceleration,
     )
 
 
@@ -69,4 +84,3 @@ def integrate_cat(
         angular_velocity=angular_velocity,
         angular_velocity_clipped=clipped,
     )
-

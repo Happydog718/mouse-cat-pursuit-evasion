@@ -9,8 +9,48 @@ import yaml
 
 
 @dataclass(frozen=True, slots=True)
+class MouseStaminaConfig:
+    """Optional energy reserve without continuously scaling actuator limits."""
+
+    enabled: bool = False
+    initial_stamina: float = 1.0
+    restart_threshold: float = 0.15
+    recovery_rate: float = 0.12
+    speed_cost_rate: float = 0.06
+    speed_cost_exponent: float = 3.0
+    acceleration_cost_rate: float = 0.02
+    turning_cost_rate: float = 0.04
+    exhausted_drag_rate: float = 1.0
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.enabled, bool):
+            raise ValueError("mouse_stamina.enabled must be a boolean")
+        bounded = {
+            "initial_stamina": self.initial_stamina,
+            "restart_threshold": self.restart_threshold,
+        }
+        for name, value in bounded.items():
+            if not math.isfinite(value) or not 0 <= value <= 1:
+                raise ValueError(f"mouse_stamina.{name} must lie in [0, 1]")
+        positive = {"speed_cost_exponent": self.speed_cost_exponent}
+        for name, value in positive.items():
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"mouse_stamina.{name} must be positive")
+        nonnegative = {
+            "recovery_rate": self.recovery_rate,
+            "speed_cost_rate": self.speed_cost_rate,
+            "acceleration_cost_rate": self.acceleration_cost_rate,
+            "turning_cost_rate": self.turning_cost_rate,
+            "exhausted_drag_rate": self.exhausted_drag_rate,
+        }
+        for name, value in nonnegative.items():
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"mouse_stamina.{name} must be nonnegative")
+
+
+@dataclass(frozen=True, slots=True)
 class GameConfig:
-    """All parameters required by the deterministic M1 environment."""
+    """All parameters required by the deterministic game environment."""
 
     radius: float = 1.0
     dt: float = 0.01
@@ -22,6 +62,7 @@ class GameConfig:
     initial_mouse_position: tuple[float, float] = (0.0, 0.0)
     initial_mouse_velocity: tuple[float, float] = (0.0, 0.0)
     initial_cat_angle: float = 0.0
+    mouse_stamina: MouseStaminaConfig = MouseStaminaConfig()
 
     def __post_init__(self) -> None:
         positive = {
@@ -60,6 +101,12 @@ class GameConfig:
         for key in ("initial_mouse_position", "initial_mouse_velocity"):
             if key in data:
                 data[key] = tuple(float(value) for value in data[key])
+        if "mouse_stamina" in data:
+            stamina = data["mouse_stamina"]
+            if isinstance(stamina, Mapping):
+                data["mouse_stamina"] = MouseStaminaConfig(**dict(stamina))
+            elif not isinstance(stamina, MouseStaminaConfig):
+                raise ValueError("mouse_stamina must be a mapping")
         return cls(**data)
 
     @classmethod

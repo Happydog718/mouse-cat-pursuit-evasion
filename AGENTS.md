@@ -56,7 +56,7 @@ Default form:
 ```text
 position_dot = velocity
 velocity_dot = acceleration
-||velocity|| <= max_speed(stamina)
+||velocity|| <= max_speed
 ||acceleration|| <= max_acceleration
 ```
 
@@ -137,7 +137,7 @@ Belief estimation belongs to a policy or estimator, not to true physics.
 Expected data objects:
 
 ```text
-MouseState(position, velocity, stamina)
+MouseState(position, velocity, stamina, exhausted)
 CatState(angle, angular_velocity, mode, mode_time_remaining, burst_available)
 GameState(time, mouse, cat, terminated)
 MouseAction(acceleration)
@@ -204,15 +204,22 @@ Before adding learning algorithms, cover these behaviors:
 
 ## 8. Development roadmap
 
-Current status (2026-07-16): M0, M1, M1.5, and the first learning baseline are
-complete.
+Current status (2026-07-17): M0, M1, M1.5, the first learning baseline, and
+the mouse half of M2 are complete.
 The repository has typed immutable state/action objects, deterministic
 acceleration-limited dynamics, continuous shore-contact interpolation,
 full-observation baselines, episode traces, plotting, and standard-library
 tests. It also has reproducible parameter sweeps, per-trial and aggregate CSV
 output, mouse-win-rate heatmaps, and time-step convergence diagnostics.
-Stamina, burst modes, observation delay, and external Gym/PettingZoo adapters are not yet
-implemented. The repository now includes a NumPy-vectorized training
+Mouse stamina is implemented as an optional reserve with cubic speed cost,
+squared acceleration and lateral-turning costs, low-speed recovery, exhaustion
+hysteresis, and passive drag only while exhausted. It leaves maximum speed and
+acceleration fixed, is disabled in `configs/base.yaml`, and is enabled by
+`configs/stamina.yaml`. Deterministic and vector learning environments share
+the same resource update. A stamina-enabled mouse actor observes stamina and
+the exhausted flag; the cat does not. Cat burst modes, observation delay, and
+external Gym/PettingZoo adapters are not yet implemented. The repository now
+includes a NumPy-vectorized training
 environment, independent mouse/cat Actor-Critic networks, PPO self-play,
 two-dimensional curriculum learning, annealed zero-sum auxiliary rewards,
 hidden randomized training horizons, time-free actor observations,
@@ -239,7 +246,9 @@ be described as an optimal game value or equilibrium.
 
 ### M2 - Resource mechanics
 
-- Add mouse stamina and cat burst state machine independently.
+- Completed: add optional mouse stamina independently, without scaling actuator
+  limits or changing the default no-stamina experiments.
+- Add the cat burst state machine independently.
 - Verify each mechanic against no-resource baselines.
 - Sweep speed ratios, burst duration, and weakness duration.
 

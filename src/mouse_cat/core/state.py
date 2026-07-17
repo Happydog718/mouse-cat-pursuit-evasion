@@ -30,12 +30,16 @@ class MouseState:
     position: NDArray[np.float64]
     velocity: NDArray[np.float64]
     stamina: float = 1.0
+    exhausted: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "position", readonly_vec2(self.position))
         object.__setattr__(self, "velocity", readonly_vec2(self.velocity))
-        if not 0 <= self.stamina <= 1:
+        if not math.isfinite(self.stamina) or not 0 <= self.stamina <= 1:
             raise ValueError("stamina must lie in [0, 1]")
+        if not isinstance(self.exhausted, (bool, np.bool_)):
+            raise ValueError("exhausted must be a boolean")
+        object.__setattr__(self, "exhausted", bool(self.exhausted))
 
 
 @dataclass(frozen=True, slots=True)

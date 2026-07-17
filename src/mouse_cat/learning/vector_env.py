@@ -7,6 +7,7 @@ import numpy as np
 
 from mouse_cat.core.config import GameConfig
 from mouse_cat.core.geometry import TAU
+from mouse_cat.dynamics.stamina import advance_mouse_resources
 from mouse_cat.learning.config import SelfPlayConfig
 
 
@@ -74,17 +75,19 @@ class VectorStep:
 class VectorMouseCatEnv:
     """NumPy-vectorized training environment matching the M1 physics rules."""
 
-    mouse_observation_size = 6
     cat_observation_size = 9
-    critic_state_size = 7
 
     def __init__(self, game: GameConfig, training: SelfPlayConfig) -> None:
         self.game = game
         self.training = training
         self.num_envs = training.num_envs
+        self.mouse_observation_size = 8 if game.mouse_stamina.enabled else 6
+        self.critic_state_size = 9 if game.mouse_stamina.enabled else 7
         self.rng = np.random.default_rng(training.seed)
         self.mouse_position = np.zeros((self.num_envs, 2), dtype=np.float64)
         self.mouse_velocity = np.zeros((self.num_envs, 2), dtype=np.float64)
+        self.mouse_stamina = np.ones(self.num_envs, dtype=np.float64)
+        self.mouse_exhausted = np.zeros(self.num_envs, dtype=bool)
         self.cat_angle = np.zeros(self.num_envs, dtype=np.float64)
         self.cat_angular_velocity = np.zeros(self.num_envs, dtype=np.float64)
         self.time = np.zeros(self.num_envs, dtype=np.float64)
@@ -131,6 +134,11 @@ class VectorMouseCatEnv:
         self.mouse_position[indices, 0] = radius * np.cos(angle)
         self.mouse_position[indices, 1] = radius * np.sin(angle)
         self.mouse_velocity[indices] = 0.0
+        self.mouse_stamina[indices] = self.game.mouse_stamina.initial_stamina
+        self.mouse_exhausted[indices] = (
+            self.game.mouse_stamina.enabled
+            and self.game.mouse_stamina.initial_stamina <= 0.0
+        )
         relative_angle = self.rng.uniform(
             -self.relative_angle_max, self.relative_angle_max, size=indices.size
         )
@@ -166,9 +174,22 @@ class VectorMouseCatEnv:
         relative_sin[center] = 0.0
         relative_cos[center] = 0.0
 
-        mouse_observation = np.concatenate(
-            (mouse_position, mouse_velocity, cat_sin, cat_cos), axis=1
-        ).astype(np.float32)
+        mouse_parts = [mouse_position, mouse_velocity, cat_sin, cat_cos]
+        critic_parts = [
+            mouse_position,
+            mouse_velocity,
+            cat_sin,
+            cat_cos,
+            cat_omega,
+        ]
+        if self.game.mouse_stamina.enabled:
+            resource_state = np.stack(
+                (self.mouse_stamina, self.mouse_exhausted.astype(np.float64)),
+                axis=1,
+            )
+            mouse_parts.append(resource_state)
+            critic_parts.append(resource_state)
+        mouse_observation = np.concatenate(mouse_parts, axis=1).astype(np.float32)
         cat_observation = np.concatenate(
             (
                 cat_sin,
@@ -181,16 +202,7 @@ class VectorMouseCatEnv:
             ),
             axis=1,
         ).astype(np.float32)
-        critic_state = np.concatenate(
-            (
-                mouse_position,
-                mouse_velocity,
-                cat_sin,
-                cat_cos,
-                cat_omega,
-            ),
-            axis=1,
-        ).astype(np.float32)
+        critic_state = np.concatenate(critic_parts, axis=1).astype(np.float32)
         return mouse_observation, cat_observation, critic_state
 
     def step(self, mouse_action: np.ndarray, cat_action: np.ndarray) -> VectorStep:
@@ -235,14 +247,26 @@ class VectorMouseCatEnv:
                 break
             indices = np.flatnonzero(active)
             p0 = self.mouse_position[indices].copy()
+            velocity0 = self.mouse_velocity[indices].copy()
+            stamina0 = self.mouse_stamina[indices].copy()
+            exhausted0 = self.mouse_exhausted[indices].copy()
             cat0 = self.cat_angle[indices].copy()
 
-            velocity = self.mouse_velocity[indices] + acceleration[indices] * self.game.dt
-            velocity = _clip_vector_norm(velocity, self.game.mouse_max_speed)
+            resource_step = advance_mouse_resources(
+                velocity0,
+                acceleration[indices],
+                stamina0,
+                exhausted0,
+                self.game,
+                self.game.dt,
+            )
+            velocity = resource_step.velocity
             p1 = p0 + velocity * self.game.dt
             cat1 = _wrap_angles(cat0 + angular_velocity[indices] * self.game.dt)
 
             self.mouse_velocity[indices] = velocity
+            self.mouse_stamina[indices] = resource_step.stamina
+            self.mouse_exhausted[indices] = resource_step.exhausted
             self.mouse_position[indices] = p1
             self.cat_angle[indices] = cat1
             self.cat_angular_velocity[indices] = angular_velocity[indices]
@@ -275,7 +299,19 @@ class VectorMouseCatEnv:
                 separation = np.abs(_wrap_angles(contact_cat - shore_angle))
                 captured = separation <= self.game.capture_angle + 1e-12
 
+                contact_resource = advance_mouse_resources(
+                    velocity0[crossed_local],
+                    acceleration[crossed_indices],
+                    stamina0[crossed_local],
+                    exhausted0[crossed_local],
+                    self.game,
+                    self.game.dt * fraction,
+                )
+
                 self.mouse_position[crossed_indices] = contact
+                self.mouse_velocity[crossed_indices] = contact_resource.velocity
+                self.mouse_stamina[crossed_indices] = contact_resource.stamina
+                self.mouse_exhausted[crossed_indices] = contact_resource.exhausted
                 self.cat_angle[crossed_indices] = contact_cat
                 done[crossed_indices] = True
                 reason[crossed_indices] = np.where(

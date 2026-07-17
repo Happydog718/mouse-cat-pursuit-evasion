@@ -59,7 +59,14 @@ class MouseCatEnv:
         if float(np.linalg.norm(velocity)) > self.config.mouse_max_speed + 1e-12:
             raise ValueError("reset mouse velocity exceeds mouse_max_speed")
 
-        mouse = MouseState(position=position, velocity=velocity)
+        stamina_config = self.config.mouse_stamina
+        mouse = MouseState(
+            position=position,
+            velocity=velocity,
+            stamina=stamina_config.initial_stamina,
+            exhausted=stamina_config.enabled
+            and stamina_config.initial_stamina <= 0.0,
+        )
         cat = CatState(
             angle=wrap_angle(
                 self.config.initial_cat_angle if cat_angle is None else cat_angle
@@ -97,8 +104,16 @@ class MouseCatEnv:
         )
 
         if fraction is not None:
+            contact_mouse = integrate_mouse(
+                state_before.mouse, mouse_action, self.config, dt * fraction
+            ).state
             next_state, result = self._shore_contact_state(
-                state_before, mouse_step.state, cat_step.angular_velocity, dt, fraction
+                state_before,
+                mouse_step.state,
+                contact_mouse,
+                cat_step.angular_velocity,
+                dt,
+                fraction,
             )
             mouse_reward = (
                 1.0 if result.reason is TerminationReason.MOUSE_ESCAPED else -1.0
@@ -160,6 +175,7 @@ class MouseCatEnv:
         self,
         previous: GameState,
         proposed_mouse: MouseState,
+        contact_mouse: MouseState,
         cat_angular_velocity: float,
         dt: float,
         fraction: float,
@@ -188,8 +204,9 @@ class MouseCatEnv:
         winner = "cat" if captured else "mouse"
         mouse = MouseState(
             position=contact_position,
-            velocity=proposed_mouse.velocity,
-            stamina=proposed_mouse.stamina,
+            velocity=contact_mouse.velocity,
+            stamina=contact_mouse.stamina,
+            exhausted=contact_mouse.exhausted,
         )
         cat = CatState(
             angle=cat_angle,
