@@ -16,6 +16,10 @@ class SeedEvaluationRow:
     escape_rate: float
     capture_rate: float
     block_rate: float
+    mean_terminal_stamina: float = float("nan")
+    mean_minimum_stamina: float = float("nan")
+    mean_exhausted_fraction: float = float("nan")
+    mean_exhaustion_count: float = float("nan")
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +35,23 @@ class AggregateEvaluationRow:
     std_capture_rate: float
     mean_block_rate: float
     std_block_rate: float
+    mean_terminal_stamina: float
+    std_terminal_stamina: float
+    mean_minimum_stamina: float
+    std_minimum_stamina: float
+    mean_exhausted_fraction: float
+    std_exhausted_fraction: float
+    mean_exhaustion_count: float
+    std_exhaustion_count: float
+
+
+def _mean_and_std(values: list[float]) -> tuple[float, float]:
+    array = np.asarray(values, dtype=np.float64)
+    finite = array[np.isfinite(array)]
+    if finite.size == 0:
+        return float("nan"), float("nan")
+    ddof = 1 if finite.size > 1 else 0
+    return float(np.mean(finite)), float(np.std(finite, ddof=ddof))
 
 
 def summarize_seed_evaluations(
@@ -51,6 +72,18 @@ def summarize_seed_evaluations(
         capture = np.asarray([row.capture_rate for row in selected], dtype=np.float64)
         block = np.asarray([row.block_rate for row in selected], dtype=np.float64)
         ddof = 1 if len(selected) > 1 else 0
+        terminal_stamina = _mean_and_std(
+            [row.mean_terminal_stamina for row in selected]
+        )
+        minimum_stamina = _mean_and_std(
+            [row.mean_minimum_stamina for row in selected]
+        )
+        exhausted_fraction = _mean_and_std(
+            [row.mean_exhausted_fraction for row in selected]
+        )
+        exhaustion_count = _mean_and_std(
+            [row.mean_exhaustion_count for row in selected]
+        )
         output.append(
             AggregateEvaluationRow(
                 horizon=horizon,
@@ -64,6 +97,14 @@ def summarize_seed_evaluations(
                 std_capture_rate=float(np.std(capture, ddof=ddof)),
                 mean_block_rate=float(np.mean(block)),
                 std_block_rate=float(np.std(block, ddof=ddof)),
+                mean_terminal_stamina=terminal_stamina[0],
+                std_terminal_stamina=terminal_stamina[1],
+                mean_minimum_stamina=minimum_stamina[0],
+                std_minimum_stamina=minimum_stamina[1],
+                mean_exhausted_fraction=exhausted_fraction[0],
+                std_exhausted_fraction=exhausted_fraction[1],
+                mean_exhaustion_count=exhaustion_count[0],
+                std_exhaustion_count=exhaustion_count[1],
             )
         )
     return output

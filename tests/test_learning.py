@@ -196,6 +196,34 @@ class LearningTests(unittest.TestCase):
         self.assertEqual(summary[0].total_episodes, 100)
         self.assertAlmostEqual(summary[0].mean_escape_rate, 0.7)
         self.assertAlmostEqual(summary[0].std_escape_rate, math.sqrt(0.02))
+        self.assertTrue(math.isnan(summary[0].mean_terminal_stamina))
+
+    def test_seed_summary_aggregates_stamina_diagnostics(self) -> None:
+        rows = [
+            SeedEvaluationRow(
+                seed=seed,
+                horizon=48.0,
+                mouse_policy="learned",
+                cat_policy="learned",
+                episodes=50,
+                escape_rate=0.8,
+                capture_rate=0.2,
+                block_rate=0.0,
+                mean_terminal_stamina=stamina,
+                mean_minimum_stamina=stamina - 0.1,
+                mean_exhausted_fraction=exhausted,
+                mean_exhaustion_count=count,
+            )
+            for seed, stamina, exhausted, count in (
+                (1, 0.4, 0.1, 0.2),
+                (2, 0.6, 0.3, 0.4),
+            )
+        ]
+        summary = summarize_seed_evaluations(rows)[0]
+        self.assertAlmostEqual(summary.mean_terminal_stamina, 0.5)
+        self.assertAlmostEqual(summary.mean_minimum_stamina, 0.4)
+        self.assertAlmostEqual(summary.mean_exhausted_fraction, 0.2)
+        self.assertAlmostEqual(summary.mean_exhaustion_count, 0.3)
 
     def test_vector_environment_observations_and_escape_reward(self) -> None:
         game = GameConfig(

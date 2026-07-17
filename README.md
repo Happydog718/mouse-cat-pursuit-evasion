@@ -84,7 +84,9 @@ Controlled 2x, 3x, and 4x cost configurations are available under `configs/`.
 The 2x run was weakly binding, while 3x and 4x produced measurable but non-
 universal learned-mouse exhaustion. The physically motivated candidate is 3x,
 whose 4.28 full-thrust endurance nearly matches one radius-crossing time; it
-still requires multi-seed validation before becoming the default.
+was stable across a five-seed short-training validation and is now the working
+candidate for a full-budget stamina run. See
+[docs/stamina_3x_seed_validation_20260717.md](docs/stamina_3x_seed_validation_20260717.md).
 
 ## Run repeated parameter experiments
 

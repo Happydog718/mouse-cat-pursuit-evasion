@@ -241,6 +241,14 @@ Controlled 2x, 3x, and 4x runs mapped the transition: last-five-iteration mean
 exhausted time was 0.5%, 3.9%, and 6.6%. The 3x full-thrust endurance (4.28)
 nearly equals one radius-crossing time (4.17), making it the next multi-seed
 candidate. Keep 2x/4x as weak/strong controls; do not add cat burst yet.
+A five-seed short-training validation (`20260716--20260720`) confirmed that 3x
+produces a stable resource regime: final-five-iteration exhausted time was
+`3.73% +/- 1.23%`, with `0.220 +/- 0.072` exhaustion events per episode and no
+blocks. On a common 50-episode horizon-48 test set, learned-vs-learned escape
+was `92.0% +/- 7.3%`; learned-vs-intercept escape was `62.8% +/- 6.3%` with
+`0.4% +/- 0.9%` block. Details are in
+`docs/stamina_3x_seed_validation_20260717.md`. Treat 3x as the working candidate
+for a full-budget run, but preserve 1x/2x/4x as ablations.
 
 ### M0 - Repository foundation
 

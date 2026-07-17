@@ -48,6 +48,18 @@ def read_run(path: Path) -> list[SeedEvaluationRow]:
             escape_rate=float(row["escape_rate"]),
             capture_rate=float(row["capture_rate"]),
             block_rate=float(row["block_rate"]),
+            mean_terminal_stamina=float(
+                row.get("mean_terminal_stamina", "nan")
+            ),
+            mean_minimum_stamina=float(
+                row.get("mean_minimum_stamina", "nan")
+            ),
+            mean_exhausted_fraction=float(
+                row.get("mean_exhausted_fraction", "nan")
+            ),
+            mean_exhaustion_count=float(
+                row.get("mean_exhaustion_count", "nan")
+            ),
         )
         for row in rows
     ]
@@ -90,6 +102,43 @@ def plot_summary(rows: list[AggregateEvaluationRow], output: Path) -> None:
     plt.close(figure)
 
 
+def plot_stamina_summary(rows: list[AggregateEvaluationRow], output: Path) -> None:
+    matchups = list(dict.fromkeys((row.mouse_policy, row.cat_policy) for row in rows))
+    figure, axes = plt.subplots(
+        1, len(matchups), figsize=(4 * len(matchups), 4.2), sharex=True,
+        sharey=True, squeeze=False,
+    )
+    fields = (
+        ("mean_terminal_stamina", "std_terminal_stamina", "terminal stamina"),
+        ("mean_minimum_stamina", "std_minimum_stamina", "minimum stamina"),
+        ("mean_exhausted_fraction", "std_exhausted_fraction", "exhausted fraction"),
+    )
+    for axis, matchup in zip(axes[0], matchups):
+        selected = sorted(
+            (row for row in rows if (row.mouse_policy, row.cat_policy) == matchup),
+            key=lambda row: row.horizon,
+        )
+        horizons = [row.horizon for row in selected]
+        for mean_field, std_field, label in fields:
+            axis.errorbar(
+                horizons,
+                [getattr(row, mean_field) for row in selected],
+                yerr=[getattr(row, std_field) for row in selected],
+                marker="o",
+                capsize=3,
+                label=label,
+            )
+        axis.set(title=f"{matchup[0]} vs {matchup[1]}", xlabel="evaluation horizon")
+        axis.grid(alpha=0.3)
+    axes[0, 0].set(ylabel="cross-seed mean", ylim=(-0.05, 1.05))
+    axes[0, 0].legend(loc="best")
+    figure.suptitle("Stamina seed validation (error bars: sample standard deviation)")
+    figure.tight_layout()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    figure.savefig(output, dpi=160, bbox_inches="tight")
+    plt.close(figure)
+
+
 def main() -> None:
     args = parse_args()
     individual = [row for run in args.runs for row in read_run(run)]
@@ -98,12 +147,17 @@ def main() -> None:
     write_dataclass_csv(individual, args.output_dir / "individual_evaluation.csv")
     write_dataclass_csv(aggregate, args.output_dir / "aggregate_evaluation.csv")
     plot_summary(aggregate, args.output_dir / "aggregate_evaluation.png")
+    plot_stamina_summary(aggregate, args.output_dir / "aggregate_stamina.png")
     for row in aggregate:
         print(
             f"T={row.horizon:>5g} {row.mouse_policy:>10s} vs {row.cat_policy:<10s} "
             f"escape={row.mean_escape_rate:.3f}+/-{row.std_escape_rate:.3f} "
             f"capture={row.mean_capture_rate:.3f}+/-{row.std_capture_rate:.3f} "
-            f"block={row.mean_block_rate:.3f}+/-{row.std_block_rate:.3f}"
+            f"block={row.mean_block_rate:.3f}+/-{row.std_block_rate:.3f} "
+            f"stamina={row.mean_terminal_stamina:.3f}"
+            f"+/-{row.std_terminal_stamina:.3f} "
+            f"exhaust={row.mean_exhausted_fraction:.3f}"
+            f"+/-{row.std_exhausted_fraction:.3f}"
         )
 
 
