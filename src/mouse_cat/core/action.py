@@ -25,3 +25,6 @@ class CatAction:
     def __post_init__(self) -> None:
         if not math.isfinite(self.angular_velocity):
             raise ValueError("cat angular velocity must be finite")
+        if not isinstance(self.activate_burst, (bool, np.bool_)):
+            raise ValueError("activate_burst must be a boolean")
+        object.__setattr__(self, "activate_burst", bool(self.activate_burst))

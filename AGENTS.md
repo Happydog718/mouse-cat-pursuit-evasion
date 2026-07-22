@@ -204,8 +204,8 @@ Before adding learning algorithms, cover these behaviors:
 
 ## 8. Development roadmap
 
-Current status (2026-07-17): M0, M1, M1.5, the first learning baseline, and
-the mouse half of M2 are complete.
+Current status (2026-07-22): M0, M1, M1.5, the first learning baseline, and
+both independent resource mechanics in M2 are implemented.
 The repository has typed immutable state/action objects, deterministic
 acceleration-limited dynamics, continuous shore-contact interpolation,
 full-observation baselines, episode traces, plotting, and standard-library
@@ -217,8 +217,15 @@ hysteresis, and passive drag only while exhausted. It leaves maximum speed and
 acceleration fixed, is disabled in `configs/base.yaml`, and is enabled by
 `configs/stamina.yaml`. Deterministic and vector learning environments share
 the same resource update. A stamina-enabled mouse actor observes stamina and
-the exhausted flag; the cat does not. Cat burst modes, observation delay, and
-external Gym/PettingZoo adapters are not yet implemented. The repository now
+the exhausted flag; the cat does not. The optional one-use cat resource follows
+`NORMAL -> BURST -> WEAK -> COOLDOWN -> NORMAL`, with exact within-step mode
+transitions shared by scalar and vector environments. The learned cat has a
+continuous angular-velocity head plus a masked Bernoulli activation head. The
+cat sees its private timer and availability; the mouse sees only the visible
+mode. Burst and stamina remain disabled in `configs/base.yaml`; use
+`configs/burst_only.yaml` and `configs/full_game.yaml` for the new controls.
+Observation delay and external Gym/PettingZoo adapters are not yet implemented.
+The repository now
 includes a NumPy-vectorized training
 environment, independent mouse/cat Actor-Critic networks, PPO self-play,
 two-dimensional curriculum learning, annealed zero-sum auxiliary rewards,
@@ -258,6 +265,13 @@ capture, not escape. Against the fixed intercept cat, escape fell from `71.6%`
 to `58.0%`. One seed retained a blocking attractor during training. Details are
 in `docs/stamina_3x_full_validation_20260717.md`. Treat stamina as anti-stalling
 pressure and a strategic cost, not as a solved learning-stability problem.
+Cat burst correctness is covered by dedicated mode, interpolation, privacy,
+vector, hybrid-PPO, and checkpoint tests. A five-iteration, 16-environment CPU
+smoke run completed with burst use in 87.5%--100% of completed episodes, zero
+invalid requests, checkpoint reload, and short scalar evaluation. This proves
+integration only, not useful timing or convergence; see
+`docs/cat_burst_m2_20260722.md`. The next experiment is a longer burst-only run
+before any multi-seed resource comparison.
 
 ### M0 - Repository foundation
 
@@ -275,7 +289,8 @@ pressure and a strategic cost, not as a solved learning-stability problem.
 
 - Completed: add optional mouse stamina independently, without scaling actuator
   limits or changing the default no-stamina experiments.
-- Add the cat burst state machine independently.
+- Completed: add the cat burst state machine independently, initially with one
+  activation per episode and no burst-specific shaping reward.
 - Verify each mechanic against no-resource baselines.
 - Sweep speed ratios, burst duration, and weakness duration.
 

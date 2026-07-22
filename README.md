@@ -17,11 +17,14 @@ The current implementation includes:
   turning costs;
 - exhaustion hysteresis, passive exhausted-state drag, and low-speed recovery;
 - matching stamina dynamics in the deterministic and vectorized RL environments.
+- an optional one-use cat burst with deterministic burst, weakness, cooldown,
+  and return-to-normal transitions;
+- a hybrid PPO cat actor with continuous angular velocity and a masked
+  Bernoulli burst decision.
 
-Cat burst modes, delayed observations, and belief estimation remain later
-milestones. The current learning baseline addresses the no-delay game with
-continuous actions. Stamina is disabled in `configs/base.yaml`, so previous
-classical and learning results remain reproducible.
+Delayed observations and belief estimation remain later milestones. Stamina
+and cat burst are disabled in `configs/base.yaml`, so previous classical and
+learning results remain reproducible.
 
 ## Run one episode
 
@@ -95,6 +98,38 @@ essentially unchanged (`64.8%` to `65.6%`) and capture rose from `13.2%` to
 learning instability or a free improvement in mouse performance. See
 [docs/stamina_3x_full_validation_20260717.md](docs/stamina_3x_full_validation_20260717.md).
 
+## Cat burst
+
+Use [configs/burst_only.yaml](configs/burst_only.yaml) to enable the first cat
+resource mechanic without mouse stamina, or
+[configs/full_game.yaml](configs/full_game.yaml) to enable both resources. The
+cat may activate one burst per episode:
+
+```text
+NORMAL -> BURST -> WEAK -> COOLDOWN -> NORMAL
+```
+
+Burst increases the angular-speed limit, weakness lowers it, and cooldown
+restores ordinary speed while keeping the one-use skill unavailable. Mode
+transitions are integrated inside each physics step, so contact-time capture
+uses the exact piecewise cat motion. The mouse observes the cat's visible mode
+but not its private timer or remaining availability. The learned cat uses a
+continuous angular-velocity head and a Bernoulli activation head; invalid
+activation states are masked out of PPO.
+
+Train a burst-only learning run with:
+
+```powershell
+D:\ANACONDA\envs\py310\python.exe scripts\train_self_play.py `
+  --base-config configs\burst_only.yaml `
+  --output-dir outputs\cat_burst_self_play
+```
+
+Training and evaluation CSV files include burst use rate, activation time,
+invalid request count, and time fractions in all four cat modes. The initial
+parameters are an experimental starting point, not a calibrated optimum; the
+next scientific step is a controlled multi-seed burst-only validation.
+
 ## Run repeated parameter experiments
 
 The default sweep varies the cat/mouse linear speed ratio, mouse initial
@@ -132,9 +167,9 @@ testing invariants, and development roadmap.
 ## Train with PPO self-play
 
 The learning system uses two independent Actor-Critic networks. The mouse
-directly emits normalized two-dimensional acceleration and the cat emits
-normalized angular velocity. Neither actor contains orbit, dash, interception,
-or switching rules.
+directly emits normalized two-dimensional acceleration. The cat emits
+normalized angular velocity and, when burst is enabled, a discrete activation
+decision. Neither actor contains orbit, dash, interception, or switching rules.
 
 ```powershell
 D:\ANACONDA\envs\py310\python.exe scripts\train_self_play.py `

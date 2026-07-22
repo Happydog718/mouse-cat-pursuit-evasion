@@ -58,6 +58,11 @@ class CatState:
             raise ValueError("cat state values must be finite")
         if self.mode_time_remaining < 0:
             raise ValueError("mode_time_remaining must be nonnegative")
+        if not isinstance(self.mode, CatMode):
+            raise ValueError("mode must be a CatMode")
+        if not isinstance(self.burst_available, (bool, np.bool_)):
+            raise ValueError("burst_available must be a boolean")
+        object.__setattr__(self, "burst_available", bool(self.burst_available))
 
 
 @dataclass(frozen=True, slots=True)

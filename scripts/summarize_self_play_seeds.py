@@ -60,6 +60,16 @@ def read_run(path: Path) -> list[SeedEvaluationRow]:
             mean_exhaustion_count=float(
                 row.get("mean_exhaustion_count", "nan")
             ),
+            burst_use_rate=float(row.get("burst_use_rate", "nan")),
+            mean_burst_activation_time=float(
+                row.get("mean_burst_activation_time", "nan")
+            ),
+            mean_cat_burst_fraction=float(
+                row.get("mean_cat_burst_fraction", "nan")
+            ),
+            mean_cat_weak_fraction=float(
+                row.get("mean_cat_weak_fraction", "nan")
+            ),
         )
         for row in rows
     ]
@@ -132,7 +142,7 @@ def plot_stamina_summary(rows: list[AggregateEvaluationRow], output: Path) -> No
         axis.grid(alpha=0.3)
     axes[0, 0].set(ylabel="cross-seed mean", ylim=(-0.05, 1.05))
     axes[0, 0].legend(loc="best")
-    figure.suptitle("Stamina seed validation (error bars: sample standard deviation)")
+    figure.suptitle("Resource seed validation (error bars: sample standard deviation)")
     figure.tight_layout()
     output.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(output, dpi=160, bbox_inches="tight")
@@ -157,7 +167,9 @@ def main() -> None:
             f"stamina={row.mean_terminal_stamina:.3f}"
             f"+/-{row.std_terminal_stamina:.3f} "
             f"exhaust={row.mean_exhausted_fraction:.3f}"
-            f"+/-{row.std_exhausted_fraction:.3f}"
+            f"+/-{row.std_exhausted_fraction:.3f} "
+            f"burst={row.mean_burst_use_rate:.3f}"
+            f"+/-{row.std_burst_use_rate:.3f}"
         )
 
 

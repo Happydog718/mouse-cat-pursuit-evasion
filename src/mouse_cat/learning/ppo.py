@@ -20,6 +20,7 @@ class RolloutTensors:
     advantage: torch.Tensor
     return_: torch.Tensor
     valid: torch.Tensor | None = None
+    action_mask: torch.Tensor | None = None
 
     def flattened(self) -> "RolloutTensors":
         def flatten(tensor: torch.Tensor) -> torch.Tensor:
@@ -40,6 +41,9 @@ class RolloutTensors:
             advantage=select(self.advantage),
             return_=select(self.return_),
             valid=None,
+            action_mask=(
+                None if self.action_mask is None else select(self.action_mask)
+            ),
         )
 
 
@@ -102,6 +106,11 @@ def ppo_update(
                 data.observation[batch_indices],
                 data.critic_state[batch_indices],
                 data.action[batch_indices],
+                binary_mask=(
+                    None
+                    if data.action_mask is None
+                    else data.action_mask[batch_indices]
+                ),
             )
             old_log_probability = data.old_log_probability[batch_indices]
             ratio = torch.exp(new_log_probability - old_log_probability)

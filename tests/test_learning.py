@@ -225,6 +225,30 @@ class LearningTests(unittest.TestCase):
         self.assertAlmostEqual(summary.mean_exhausted_fraction, 0.2)
         self.assertAlmostEqual(summary.mean_exhaustion_count, 0.3)
 
+    def test_seed_summary_aggregates_burst_diagnostics(self) -> None:
+        rows = [
+            SeedEvaluationRow(
+                seed=seed,
+                horizon=48.0,
+                mouse_policy="learned",
+                cat_policy="learned",
+                episodes=50,
+                escape_rate=0.5,
+                capture_rate=0.5,
+                block_rate=0.0,
+                burst_use_rate=use,
+                mean_burst_activation_time=activation,
+                mean_cat_burst_fraction=0.1,
+                mean_cat_weak_fraction=0.2,
+            )
+            for seed, use, activation in ((1, 0.6, 2.0), (2, 0.8, 4.0))
+        ]
+        summary = summarize_seed_evaluations(rows)[0]
+        self.assertAlmostEqual(summary.mean_burst_use_rate, 0.7)
+        self.assertAlmostEqual(summary.mean_burst_activation_time, 3.0)
+        self.assertAlmostEqual(summary.mean_cat_burst_fraction, 0.1)
+        self.assertAlmostEqual(summary.mean_cat_weak_fraction, 0.2)
+
     def test_vector_environment_observations_and_escape_reward(self) -> None:
         game = GameConfig(
             radius=1.0,

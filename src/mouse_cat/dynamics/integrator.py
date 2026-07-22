@@ -6,8 +6,9 @@ import numpy as np
 
 from mouse_cat.core.action import CatAction, MouseAction
 from mouse_cat.core.config import GameConfig
-from mouse_cat.core.geometry import clip_norm, wrap_angle
+from mouse_cat.core.geometry import clip_norm
 from mouse_cat.core.state import CatState, MouseState
+from mouse_cat.dynamics.burst import CODE_TO_MODE, MODE_TO_CODE, advance_cat_resources
 from mouse_cat.dynamics.stamina import advance_mouse_resources
 
 
@@ -29,6 +30,9 @@ class CatIntegration:
     state: CatState
     angular_velocity: float
     angular_velocity_clipped: bool
+    burst_activated: bool
+    invalid_burst_request: bool
+    mode_durations: tuple[float, float, float, float]
 
 
 def integrate_mouse(
@@ -76,19 +80,28 @@ def integrate_cat(
     config: GameConfig,
     dt: float,
 ) -> CatIntegration:
-    requested = float(action.angular_velocity)
-    maximum = config.cat_max_angular_speed
-    angular_velocity = min(max(requested, -maximum), maximum)
-    clipped = angular_velocity != requested
-    angle = wrap_angle(state.angle + angular_velocity * dt)
+    step = advance_cat_resources(
+        np.asarray(state.angle),
+        np.asarray(MODE_TO_CODE[state.mode]),
+        np.asarray(state.mode_time_remaining),
+        np.asarray(state.burst_available),
+        np.asarray(action.angular_velocity),
+        np.asarray(action.activate_burst),
+        config,
+        dt,
+    )
+    mode = CODE_TO_MODE[int(step.mode)]
     return CatIntegration(
         state=CatState(
-            angle=angle,
-            angular_velocity=angular_velocity,
-            mode=state.mode,
-            mode_time_remaining=state.mode_time_remaining,
-            burst_available=state.burst_available,
+            angle=float(step.angle),
+            angular_velocity=float(step.angular_velocity),
+            mode=mode,
+            mode_time_remaining=float(step.mode_time_remaining),
+            burst_available=bool(step.burst_available),
         ),
-        angular_velocity=angular_velocity,
-        angular_velocity_clipped=clipped,
+        angular_velocity=float(step.angular_velocity),
+        angular_velocity_clipped=bool(step.angular_velocity_clipped),
+        burst_activated=bool(step.burst_activated),
+        invalid_burst_request=bool(step.invalid_burst_request),
+        mode_durations=tuple(float(value) for value in step.mode_durations),
     )

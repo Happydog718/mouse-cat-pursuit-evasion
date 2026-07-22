@@ -20,6 +20,10 @@ class SeedEvaluationRow:
     mean_minimum_stamina: float = float("nan")
     mean_exhausted_fraction: float = float("nan")
     mean_exhaustion_count: float = float("nan")
+    burst_use_rate: float = float("nan")
+    mean_burst_activation_time: float = float("nan")
+    mean_cat_burst_fraction: float = float("nan")
+    mean_cat_weak_fraction: float = float("nan")
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +47,14 @@ class AggregateEvaluationRow:
     std_exhausted_fraction: float
     mean_exhaustion_count: float
     std_exhaustion_count: float
+    mean_burst_use_rate: float
+    std_burst_use_rate: float
+    mean_burst_activation_time: float
+    std_burst_activation_time: float
+    mean_cat_burst_fraction: float
+    std_cat_burst_fraction: float
+    mean_cat_weak_fraction: float
+    std_cat_weak_fraction: float
 
 
 def _mean_and_std(values: list[float]) -> tuple[float, float]:
@@ -84,6 +96,16 @@ def summarize_seed_evaluations(
         exhaustion_count = _mean_and_std(
             [row.mean_exhaustion_count for row in selected]
         )
+        burst_use_rate = _mean_and_std([row.burst_use_rate for row in selected])
+        burst_activation_time = _mean_and_std(
+            [row.mean_burst_activation_time for row in selected]
+        )
+        cat_burst_fraction = _mean_and_std(
+            [row.mean_cat_burst_fraction for row in selected]
+        )
+        cat_weak_fraction = _mean_and_std(
+            [row.mean_cat_weak_fraction for row in selected]
+        )
         output.append(
             AggregateEvaluationRow(
                 horizon=horizon,
@@ -105,6 +127,14 @@ def summarize_seed_evaluations(
                 std_exhausted_fraction=exhausted_fraction[1],
                 mean_exhaustion_count=exhaustion_count[0],
                 std_exhaustion_count=exhaustion_count[1],
+                mean_burst_use_rate=burst_use_rate[0],
+                std_burst_use_rate=burst_use_rate[1],
+                mean_burst_activation_time=burst_activation_time[0],
+                std_burst_activation_time=burst_activation_time[1],
+                mean_cat_burst_fraction=cat_burst_fraction[0],
+                std_cat_burst_fraction=cat_burst_fraction[1],
+                mean_cat_weak_fraction=cat_weak_fraction[0],
+                std_cat_weak_fraction=cat_weak_fraction[1],
             )
         )
     return output

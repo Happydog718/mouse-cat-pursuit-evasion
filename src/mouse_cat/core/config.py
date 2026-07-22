@@ -49,6 +49,33 @@ class MouseStaminaConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class CatBurstConfig:
+    """Optional one-use burst followed by mandatory weakness and cooldown."""
+
+    enabled: bool = False
+    burst_speed_multiplier: float = 1.6
+    burst_duration: float = 0.8
+    weak_speed_multiplier: float = 0.55
+    weak_duration: float = 1.6
+    cooldown_duration: float = 3.0
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.enabled, bool):
+            raise ValueError("cat_burst.enabled must be a boolean")
+        if not math.isfinite(self.burst_speed_multiplier) or self.burst_speed_multiplier <= 1:
+            raise ValueError("cat_burst.burst_speed_multiplier must exceed 1")
+        if not math.isfinite(self.weak_speed_multiplier) or not 0 < self.weak_speed_multiplier < 1:
+            raise ValueError("cat_burst.weak_speed_multiplier must lie in (0, 1)")
+        for name, value in {
+            "burst_duration": self.burst_duration,
+            "weak_duration": self.weak_duration,
+            "cooldown_duration": self.cooldown_duration,
+        }.items():
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"cat_burst.{name} must be positive")
+
+
+@dataclass(frozen=True, slots=True)
 class GameConfig:
     """All parameters required by the deterministic game environment."""
 
@@ -63,6 +90,7 @@ class GameConfig:
     initial_mouse_velocity: tuple[float, float] = (0.0, 0.0)
     initial_cat_angle: float = 0.0
     mouse_stamina: MouseStaminaConfig = MouseStaminaConfig()
+    cat_burst: CatBurstConfig = CatBurstConfig()
 
     def __post_init__(self) -> None:
         positive = {
@@ -107,6 +135,12 @@ class GameConfig:
                 data["mouse_stamina"] = MouseStaminaConfig(**dict(stamina))
             elif not isinstance(stamina, MouseStaminaConfig):
                 raise ValueError("mouse_stamina must be a mapping")
+        if "cat_burst" in data:
+            burst = data["cat_burst"]
+            if isinstance(burst, Mapping):
+                data["cat_burst"] = CatBurstConfig(**dict(burst))
+            elif not isinstance(burst, CatBurstConfig):
+                raise ValueError("cat_burst must be a mapping")
         return cls(**data)
 
     @classmethod

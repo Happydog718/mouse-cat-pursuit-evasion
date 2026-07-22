@@ -55,7 +55,9 @@ def main() -> None:
             f"block={row.block_rate:.3f} "
             f"stamina=[{row.mean_terminal_stamina:.3f},"
             f"{row.mean_minimum_stamina:.3f}] "
-            f"exhaust={row.mean_exhausted_fraction:.3f}"
+            f"exhaust={row.mean_exhausted_fraction:.3f} "
+            f"burst=[{row.burst_use_rate:.3f},"
+            f"{row.mean_burst_activation_time:.3f}]"
         )
     print(f"results: {args.output.resolve()}")
 

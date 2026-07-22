@@ -54,6 +54,13 @@ class TrainingRow:
     mean_acceleration_cost: float
     mean_turning_cost: float
     mean_recovery: float
+    mean_burst_use_rate: float
+    mean_burst_activation_time: float
+    mean_invalid_burst_requests: float
+    mean_cat_normal_fraction: float
+    mean_cat_burst_fraction: float
+    mean_cat_weak_fraction: float
+    mean_cat_cooldown_fraction: float
     mouse_policy_loss: float
     mouse_value_loss: float
     mouse_entropy: float
@@ -93,6 +100,7 @@ class SelfPlayTrainer:
             1,
             config.hidden_size,
             config.initial_log_std,
+            binary_action_size=1 if game.cat_burst.enabled else 0,
         ).to(self.device)
         self.mouse_optimizer = torch.optim.Adam(
             self.mouse.parameters(), lr=config.learning_rate, eps=1e-5
@@ -186,6 +194,8 @@ class SelfPlayTrainer:
                     f"stam=[{row.mean_terminal_stamina:.2f},"
                     f"{row.mean_minimum_stamina:.2f}] "
                     f"exhaust={row.mean_exhausted_fraction:.2f} "
+                    f"burst=[{row.mean_burst_use_rate:.2f},"
+                    f"{row.mean_burst_activation_time:.2f}] "
                     f"elapsed={row.elapsed_seconds:.1f}s",
                     flush=True,
                 )
@@ -232,6 +242,7 @@ class SelfPlayTrainer:
                 "cat_valid",
                 "mouse_history_opponent",
                 "cat_history_opponent",
+                "cat_action_mask",
             )
         }
         completed: list[CompletedEpisode] = []
@@ -247,11 +258,14 @@ class SelfPlayTrainer:
                 critic_state, device=self.device, dtype=torch.float32
             )
             with torch.no_grad():
+                cat_action_mask = torch.as_tensor(
+                    self.env.cat_action_mask(), device=self.device, dtype=torch.bool
+                )
                 mouse_action, mouse_log_probability, mouse_value = self.mouse.act(
                     mouse_obs_tensor, state_tensor
                 )
                 cat_action, cat_log_probability, cat_value = self.cat.act(
-                    cat_obs_tensor, state_tensor
+                    cat_obs_tensor, state_tensor, binary_mask=cat_action_mask
                 )
                 mouse_action = self._replace_with_historical_actions(
                     mouse_action,
@@ -260,6 +274,7 @@ class SelfPlayTrainer:
                     self.mouse_history,
                     self.mouse_history_index,
                     self.opponent_mode == HISTORY_MOUSE_VS_CURRENT_CAT,
+                    None,
                 )
                 cat_action = self._replace_with_historical_actions(
                     cat_action,
@@ -268,6 +283,7 @@ class SelfPlayTrainer:
                     self.cat_history,
                     self.cat_history_index,
                     self.opponent_mode == CURRENT_MOUSE_VS_HISTORY_CAT,
+                    cat_action_mask,
                 )
             mouse_valid = self.opponent_mode != HISTORY_MOUSE_VS_CURRENT_CAT
             cat_valid = self.opponent_mode != CURRENT_MOUSE_VS_HISTORY_CAT
@@ -313,6 +329,7 @@ class SelfPlayTrainer:
                     dtype=torch.bool,
                 )
             )
+            storage["cat_action_mask"].append(cat_action_mask)
             completed.extend(step.completed)
             self._resample_opponents(np.flatnonzero(step.done))
             mouse_observation = step.mouse_observation
@@ -364,6 +381,7 @@ class SelfPlayTrainer:
             advantage=mouse_advantage,
             return_=mouse_return,
             valid=tensors["mouse_valid"],
+            action_mask=None,
         )
         cat_rollout = RolloutTensors(
             observation=tensors["cat_observation"],
@@ -374,6 +392,9 @@ class SelfPlayTrainer:
             advantage=cat_advantage,
             return_=cat_return,
             valid=tensors["cat_valid"],
+            action_mask=(
+                tensors["cat_action_mask"] if self.game.cat_burst.enabled else None
+            ),
         )
         return (
             mouse_rollout,
@@ -420,12 +441,30 @@ class SelfPlayTrainer:
             )
             turning_cost = np.mean([item.turning_cost for item in completed])
             recovery = np.mean([item.recovery for item in completed])
+            burst_use_rate = np.mean([item.burst_used for item in completed])
+            activation_times = [
+                item.burst_activation_time
+                for item in completed
+                if np.isfinite(item.burst_activation_time)
+            ]
+            burst_activation_time = (
+                np.mean(activation_times) if activation_times else float("nan")
+            )
+            invalid_burst_requests = np.mean(
+                [item.invalid_burst_requests for item in completed]
+            )
+            mode_fractions = np.mean(
+                [item.cat_mode_fractions for item in completed], axis=0
+            )
         else:
             mouse_win_rate = capture_rate = block_rate = mean_time = mean_return = 0.0
             mean_cat_return = 0.0
             terminal_stamina = minimum_stamina = exhausted_fraction = float("nan")
             exhaustion_count = speed_cost = acceleration_cost = float("nan")
             turning_cost = recovery = float("nan")
+            burst_use_rate = burst_activation_time = float("nan")
+            invalid_burst_requests = float("nan")
+            mode_fractions = np.full(4, float("nan"))
         return TrainingRow(
             iteration=iteration,
             decision_transitions=transitions,
@@ -452,6 +491,13 @@ class SelfPlayTrainer:
             mean_acceleration_cost=float(acceleration_cost),
             mean_turning_cost=float(turning_cost),
             mean_recovery=float(recovery),
+            mean_burst_use_rate=float(burst_use_rate),
+            mean_burst_activation_time=float(burst_activation_time),
+            mean_invalid_burst_requests=float(invalid_burst_requests),
+            mean_cat_normal_fraction=float(mode_fractions[0]),
+            mean_cat_burst_fraction=float(mode_fractions[1]),
+            mean_cat_weak_fraction=float(mode_fractions[2]),
+            mean_cat_cooldown_fraction=float(mode_fractions[3]),
             mouse_policy_loss=mouse_metrics.policy_loss,
             mouse_value_loss=mouse_metrics.value_loss,
             mouse_entropy=mouse_metrics.entropy,
@@ -549,6 +595,7 @@ class SelfPlayTrainer:
         history: list[ActorCritic],
         history_index: np.ndarray,
         use_history: np.ndarray,
+        binary_mask: torch.Tensor | None,
     ) -> torch.Tensor:
         if not history or not np.any(use_history):
             return current_action
@@ -559,7 +606,9 @@ class SelfPlayTrainer:
                 numpy_indices, device=self.device, dtype=torch.long
             )
             historical_action, _, _ = history[int(snapshot_index)].act(
-                observation[indices], critic_state[indices]
+                observation[indices],
+                critic_state[indices],
+                binary_mask=(None if binary_mask is None else binary_mask[indices]),
             )
             output[indices] = historical_action
         return output

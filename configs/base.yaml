@@ -22,3 +22,12 @@ mouse_stamina:
   acceleration_cost_rate: 0.02
   turning_cost_rate: 0.04
   exhausted_drag_rate: 1.0
+
+# Disabled by default so constant-speed cat experiments remain reproducible.
+cat_burst:
+  enabled: false
+  burst_speed_multiplier: 1.6
+  burst_duration: 0.8
+  weak_speed_multiplier: 0.55
+  weak_duration: 1.6
+  cooldown_duration: 3.0

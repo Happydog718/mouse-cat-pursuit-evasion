@@ -32,6 +32,11 @@ def load_checkpoint_models(
         1,
         training.hidden_size,
         training.initial_log_std,
+        binary_action_size=(
+            int(checkpoint["cat_model"]["binary_actor.4.weight"].shape[0])
+            if "binary_actor.4.weight" in checkpoint["cat_model"]
+            else 0
+        ),
     ).to(device)
     mouse.load_state_dict(checkpoint["mouse_model"])
     cat.load_state_dict(checkpoint["cat_model"])

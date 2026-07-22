@@ -7,6 +7,13 @@ import numpy as np
 
 from mouse_cat.core.config import GameConfig
 from mouse_cat.core.geometry import TAU
+from mouse_cat.core.state import CatMode
+from mouse_cat.dynamics.burst import (
+    MODE_TO_CODE,
+    advance_cat_resources,
+    cat_mode_speed_multiplier,
+    maximum_cat_angular_speed,
+)
 from mouse_cat.dynamics.stamina import advance_mouse_resources
 from mouse_cat.learning.config import SelfPlayConfig
 
@@ -67,6 +74,10 @@ class CompletedEpisode:
     acceleration_cost: float
     turning_cost: float
     recovery: float
+    burst_used: bool
+    burst_activation_time: float
+    invalid_burst_requests: int
+    cat_mode_fractions: tuple[float, float, float, float]
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,14 +94,21 @@ class VectorStep:
 class VectorMouseCatEnv:
     """NumPy-vectorized training environment matching the M1 physics rules."""
 
-    cat_observation_size = 9
-
     def __init__(self, game: GameConfig, training: SelfPlayConfig) -> None:
         self.game = game
         self.training = training
         self.num_envs = training.num_envs
-        self.mouse_observation_size = 8 if game.mouse_stamina.enabled else 6
-        self.critic_state_size = 9 if game.mouse_stamina.enabled else 7
+        self.mouse_observation_size = 6
+        self.cat_observation_size = 9
+        self.critic_state_size = 7
+        if game.cat_burst.enabled:
+            self.mouse_observation_size += 4
+            self.cat_observation_size += 6
+            self.critic_state_size += 6
+        if game.mouse_stamina.enabled:
+            self.mouse_observation_size += 2
+            self.critic_state_size += 2
+        self.cat_action_size = 2 if game.cat_burst.enabled else 1
         self.rng = np.random.default_rng(training.seed)
         self.mouse_position = np.zeros((self.num_envs, 2), dtype=np.float64)
         self.mouse_velocity = np.zeros((self.num_envs, 2), dtype=np.float64)
@@ -98,6 +116,9 @@ class VectorMouseCatEnv:
         self.mouse_exhausted = np.zeros(self.num_envs, dtype=bool)
         self.cat_angle = np.zeros(self.num_envs, dtype=np.float64)
         self.cat_angular_velocity = np.zeros(self.num_envs, dtype=np.float64)
+        self.cat_mode = np.zeros(self.num_envs, dtype=np.int8)
+        self.cat_mode_time_remaining = np.zeros(self.num_envs, dtype=np.float64)
+        self.cat_burst_available = np.zeros(self.num_envs, dtype=bool)
         self.time = np.zeros(self.num_envs, dtype=np.float64)
         self.horizon = np.zeros(self.num_envs, dtype=np.float64)
         self.decision_steps = np.zeros(self.num_envs, dtype=np.int32)
@@ -110,6 +131,14 @@ class VectorMouseCatEnv:
         self.episode_acceleration_cost = np.zeros(self.num_envs, dtype=np.float64)
         self.episode_turning_cost = np.zeros(self.num_envs, dtype=np.float64)
         self.episode_recovery = np.zeros(self.num_envs, dtype=np.float64)
+        self.episode_burst_used = np.zeros(self.num_envs, dtype=bool)
+        self.episode_burst_activation_time = np.full(
+            self.num_envs, np.nan, dtype=np.float64
+        )
+        self.episode_invalid_burst_requests = np.zeros(
+            self.num_envs, dtype=np.int32
+        )
+        self.episode_cat_mode_time = np.zeros((self.num_envs, 4), dtype=np.float64)
         self.radius_min = training.start_radius_min
         self.radius_max = training.start_radius_max
         self.relative_angle_max = training.start_relative_angle_max
@@ -159,6 +188,9 @@ class VectorMouseCatEnv:
         )
         self.cat_angle[indices] = _wrap_angles(angle + relative_angle)
         self.cat_angular_velocity[indices] = 0.0
+        self.cat_mode[indices] = MODE_TO_CODE[CatMode.NORMAL]
+        self.cat_mode_time_remaining[indices] = 0.0
+        self.cat_burst_available[indices] = self.game.cat_burst.enabled
         self.time[indices] = 0.0
         self.horizon[indices] = self.rng.uniform(
             self.training.training_horizon_min,
@@ -175,6 +207,19 @@ class VectorMouseCatEnv:
         self.episode_acceleration_cost[indices] = 0.0
         self.episode_turning_cost[indices] = 0.0
         self.episode_recovery[indices] = 0.0
+        self.episode_burst_used[indices] = False
+        self.episode_burst_activation_time[indices] = np.nan
+        self.episode_invalid_burst_requests[indices] = 0
+        self.episode_cat_mode_time[indices] = 0.0
+
+    def cat_action_mask(self) -> np.ndarray:
+        """Return whether the Bernoulli burst action is meaningful per environment."""
+        if not self.game.cat_burst.enabled:
+            return np.zeros((self.num_envs, 0), dtype=bool)
+        valid = self.cat_burst_available & (
+            self.cat_mode == MODE_TO_CODE[CatMode.NORMAL]
+        )
+        return valid[:, None]
 
     def observations(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         radius = self.game.radius
@@ -183,7 +228,7 @@ class VectorMouseCatEnv:
         cat_sin = np.sin(self.cat_angle)[:, None]
         cat_cos = np.cos(self.cat_angle)[:, None]
         cat_omega = (
-            self.cat_angular_velocity / self.game.cat_max_angular_speed
+            self.cat_angular_velocity / maximum_cat_angular_speed(self.game)
         )[:, None]
         mouse_radius = np.linalg.norm(self.mouse_position, axis=1)
         mouse_bearing = np.arctan2(
@@ -204,6 +249,25 @@ class VectorMouseCatEnv:
             cat_cos,
             cat_omega,
         ]
+        cat_resource_parts: list[np.ndarray] = []
+        if self.game.cat_burst.enabled:
+            mode_one_hot = np.eye(4, dtype=np.float64)[self.cat_mode]
+            timer_scale = max(
+                self.game.cat_burst.burst_duration,
+                self.game.cat_burst.weak_duration,
+                self.game.cat_burst.cooldown_duration,
+            )
+            private_resource = np.concatenate(
+                (
+                    mode_one_hot,
+                    (self.cat_mode_time_remaining / timer_scale)[:, None],
+                    self.cat_burst_available[:, None].astype(np.float64),
+                ),
+                axis=1,
+            )
+            mouse_parts.append(mode_one_hot)
+            critic_parts.append(private_resource)
+            cat_resource_parts.append(private_resource)
         if self.game.mouse_stamina.enabled:
             resource_state = np.stack(
                 (self.mouse_stamina, self.mouse_exhausted.astype(np.float64)),
@@ -221,6 +285,7 @@ class VectorMouseCatEnv:
                 relative_cos,
                 mouse_position,
                 mouse_velocity,
+                *cat_resource_parts,
             ),
             axis=1,
         ).astype(np.float32)
@@ -232,13 +297,29 @@ class VectorMouseCatEnv:
         cat_action = np.asarray(cat_action, dtype=np.float64)
         if mouse_action.shape != (self.num_envs, 2):
             raise ValueError(f"mouse action must have shape {(self.num_envs, 2)}")
-        if cat_action.shape not in ((self.num_envs,), (self.num_envs, 1)):
-            raise ValueError("cat action must have shape (num_envs,) or (num_envs, 1)")
-        cat_action = cat_action.reshape(self.num_envs)
+        expected_cat_shape = (self.num_envs, self.cat_action_size)
+        if not self.game.cat_burst.enabled and cat_action.shape == (self.num_envs,):
+            cat_action = cat_action[:, None]
+        if cat_action.shape != expected_cat_shape:
+            raise ValueError(f"cat action must have shape {expected_cat_shape}")
         normalized_mouse = _clip_vector_norm(np.clip(mouse_action, -1.0, 1.0), 1.0)
         acceleration = normalized_mouse * self.game.mouse_max_acceleration
-        angular_velocity = (
-            np.clip(cat_action, -1.0, 1.0) * self.game.cat_max_angular_speed
+        activate_burst = (
+            cat_action[:, 1] >= 0.5
+            if self.game.cat_burst.enabled
+            else np.zeros(self.num_envs, dtype=bool)
+        )
+        command_mode = self.cat_mode.copy()
+        valid_activation = (
+            activate_burst
+            & self.cat_burst_available
+            & (self.cat_mode == MODE_TO_CODE[CatMode.NORMAL])
+        )
+        command_mode[valid_activation] = MODE_TO_CODE[CatMode.BURST]
+        requested_angular_velocity = (
+            np.clip(cat_action[:, 0], -1.0, 1.0)
+            * self.game.cat_max_angular_speed
+            * cat_mode_speed_multiplier(command_mode, self.game)
         )
 
         radius_before = np.linalg.norm(self.mouse_position, axis=1)
@@ -264,7 +345,7 @@ class VectorMouseCatEnv:
         terminal_time = np.full(self.num_envs, np.nan, dtype=np.float64)
         active = np.ones(self.num_envs, dtype=bool)
 
-        for _ in range(self.training.action_repeat):
+        for repeat_index in range(self.training.action_repeat):
             if not np.any(active):
                 break
             indices = np.flatnonzero(active)
@@ -273,6 +354,9 @@ class VectorMouseCatEnv:
             stamina0 = self.mouse_stamina[indices].copy()
             exhausted0 = self.mouse_exhausted[indices].copy()
             cat0 = self.cat_angle[indices].copy()
+            cat_mode0 = self.cat_mode[indices].copy()
+            cat_timer0 = self.cat_mode_time_remaining[indices].copy()
+            cat_available0 = self.cat_burst_available[indices].copy()
 
             resource_step = advance_mouse_resources(
                 velocity0,
@@ -291,14 +375,38 @@ class VectorMouseCatEnv:
             effective_duration = np.full(indices.size, self.game.dt)
             velocity = resource_step.velocity
             p1 = p0 + velocity * self.game.dt
-            cat1 = _wrap_angles(cat0 + angular_velocity[indices] * self.game.dt)
+            cat_step = advance_cat_resources(
+                cat0,
+                cat_mode0,
+                cat_timer0,
+                cat_available0,
+                requested_angular_velocity[indices],
+                activate_burst[indices] if repeat_index == 0 else False,
+                self.game,
+                self.game.dt,
+            )
+            cat1 = cat_step.angle
 
             self.mouse_velocity[indices] = velocity
             self.mouse_stamina[indices] = resource_step.stamina
             self.mouse_exhausted[indices] = resource_step.exhausted
             self.mouse_position[indices] = p1
             self.cat_angle[indices] = cat1
-            self.cat_angular_velocity[indices] = angular_velocity[indices]
+            self.cat_angular_velocity[indices] = cat_step.angular_velocity
+            self.cat_mode[indices] = cat_step.mode
+            self.cat_mode_time_remaining[indices] = cat_step.mode_time_remaining
+            self.cat_burst_available[indices] = cat_step.burst_available
+            newly_activated = cat_step.burst_activated & ~self.episode_burst_used[indices]
+            if np.any(newly_activated):
+                activated_indices = indices[newly_activated]
+                self.episode_burst_used[activated_indices] = True
+                self.episode_burst_activation_time[activated_indices] = self.time[
+                    activated_indices
+                ]
+            self.episode_invalid_burst_requests[indices] += (
+                cat_step.invalid_burst_request.astype(np.int32)
+            )
+            effective_cat_mode_durations = cat_step.mode_durations.copy()
 
             crossed_local = np.linalg.norm(p1, axis=1) >= self.game.radius
             if np.any(crossed_local):
@@ -320,10 +428,21 @@ class VectorMouseCatEnv:
                 contact *= self.game.radius / np.maximum(
                     np.linalg.norm(contact, axis=1, keepdims=True), 1e-15
                 )
-                contact_cat = _wrap_angles(
-                    cat0[crossed_local]
-                    + angular_velocity[crossed_indices] * self.game.dt * fraction
+                contact_cat_step = advance_cat_resources(
+                    cat0[crossed_local],
+                    cat_mode0[crossed_local],
+                    cat_timer0[crossed_local],
+                    cat_available0[crossed_local],
+                    requested_angular_velocity[crossed_indices],
+                    (
+                        activate_burst[crossed_indices]
+                        if repeat_index == 0
+                        else False
+                    ),
+                    self.game,
+                    self.game.dt * fraction,
                 )
+                contact_cat = contact_cat_step.angle
                 shore_angle = np.arctan2(contact[:, 1], contact[:, 0])
                 separation = np.abs(_wrap_angles(contact_cat - shore_angle))
                 captured = separation <= self.game.capture_angle + 1e-12
@@ -351,6 +470,19 @@ class VectorMouseCatEnv:
                 self.mouse_stamina[crossed_indices] = contact_resource.stamina
                 self.mouse_exhausted[crossed_indices] = contact_resource.exhausted
                 self.cat_angle[crossed_indices] = contact_cat
+                self.cat_angular_velocity[crossed_indices] = (
+                    contact_cat_step.angular_velocity
+                )
+                self.cat_mode[crossed_indices] = contact_cat_step.mode
+                self.cat_mode_time_remaining[crossed_indices] = (
+                    contact_cat_step.mode_time_remaining
+                )
+                self.cat_burst_available[crossed_indices] = (
+                    contact_cat_step.burst_available
+                )
+                effective_cat_mode_durations[crossed_local] = (
+                    contact_cat_step.mode_durations
+                )
                 done[crossed_indices] = True
                 reason[crossed_indices] = np.where(
                     captured, MOUSE_CAPTURED, MOUSE_ESCAPED
@@ -384,6 +516,7 @@ class VectorMouseCatEnv:
             self.episode_acceleration_cost[indices] += effective_acceleration_cost
             self.episode_turning_cost[indices] += effective_turning_cost
             self.episode_recovery[indices] += effective_recovery
+            self.episode_cat_mode_time[indices] += effective_cat_mode_durations
 
             surviving = indices[~crossed_local]
             if surviving.size:
@@ -492,6 +625,17 @@ class VectorMouseCatEnv:
                     acceleration_cost=float(self.episode_acceleration_cost[index]),
                     turning_cost=float(self.episode_turning_cost[index]),
                     recovery=float(self.episode_recovery[index]),
+                    burst_used=bool(self.episode_burst_used[index]),
+                    burst_activation_time=float(
+                        self.episode_burst_activation_time[index]
+                    ),
+                    invalid_burst_requests=int(
+                        self.episode_invalid_burst_requests[index]
+                    ),
+                    cat_mode_fractions=tuple(
+                        float(value / max(terminal_time[index], 1e-12))
+                        for value in self.episode_cat_mode_time[index]
+                    ),
                 )
             )
 

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from numpy.typing import NDArray
 import numpy as np
 
-from mouse_cat.core.state import CatState, MouseState, readonly_vec2
+from mouse_cat.core.state import CatMode, CatState, MouseState, readonly_vec2
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,10 +21,19 @@ class ObservedMouseKinematics:
 
 
 @dataclass(frozen=True, slots=True)
+class ObservedCatKinematics:
+    """Opponent-visible cat motion and mode, excluding internal resource timers."""
+
+    angle: float
+    angular_velocity: float
+    mode: CatMode
+
+
+@dataclass(frozen=True, slots=True)
 class MouseObservation:
     time: float
     self_state: MouseState
-    observed_cat: CatState
+    observed_cat: ObservedCatKinematics
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,13 +63,7 @@ def full_observations(time: float, mouse: MouseState, cat: CatState) -> Observat
         cat.mode_time_remaining,
         cat.burst_available,
     )
-    cat_seen = CatState(
-        cat.angle,
-        cat.angular_velocity,
-        cat.mode,
-        cat.mode_time_remaining,
-        cat.burst_available,
-    )
+    cat_seen = ObservedCatKinematics(cat.angle, cat.angular_velocity, cat.mode)
     return ObservationPair(
         mouse=MouseObservation(time, mouse_self, cat_seen),
         cat=CatObservation(time, cat_self, mouse_seen),

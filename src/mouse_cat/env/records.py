@@ -25,6 +25,9 @@ class TransitionRecord:
     mouse_recovery: float
     mouse_exhausted_duration: float
     mouse_exhaustion_event: bool
+    cat_burst_activated: bool
+    cat_invalid_burst_request: bool
+    cat_mode_durations: tuple[float, float, float, float]
 
 
 @dataclass(slots=True)

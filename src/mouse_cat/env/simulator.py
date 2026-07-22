@@ -72,6 +72,7 @@ class MouseCatEnv:
                 self.config.initial_cat_angle if cat_angle is None else cat_angle
             ),
             mode=CatMode.NORMAL,
+            burst_available=self.config.cat_burst.enabled,
         )
         self.state = GameState(time=0.0, step_count=0, mouse=mouse, cat=cat)
         self.observations = full_observations(0.0, mouse, cat)
@@ -111,11 +112,14 @@ class MouseCatEnv:
                 state_before.mouse, mouse_action, self.config, dt * fraction
             )
             effective_mouse_step = contact_step
+            contact_cat_step = integrate_cat(
+                state_before.cat, cat_action, self.config, dt * fraction
+            )
             next_state, result = self._shore_contact_state(
                 state_before,
                 mouse_step.state,
                 contact_step.state,
-                cat_step.angular_velocity,
+                contact_cat_step.state,
                 dt,
                 fraction,
             )
@@ -169,6 +173,13 @@ class MouseCatEnv:
             mouse_exhaustion_event=(
                 not state_before.mouse.exhausted and next_state.mouse.exhausted
             ),
+            cat_burst_activated=cat_step.burst_activated,
+            cat_invalid_burst_request=cat_step.invalid_burst_request,
+            cat_mode_durations=(
+                contact_cat_step.mode_durations
+                if fraction is not None
+                else cat_step.mode_durations
+            ),
         )
         self.trace.transitions.append(record)
         if result is not None:
@@ -190,7 +201,7 @@ class MouseCatEnv:
         previous: GameState,
         proposed_mouse: MouseState,
         contact_mouse: MouseState,
-        cat_angular_velocity: float,
+        contact_cat: CatState,
         dt: float,
         fraction: float,
     ) -> tuple[GameState, EpisodeResult]:
@@ -205,9 +216,7 @@ class MouseCatEnv:
             raise RuntimeError("a circle contact point cannot be the pool center")
 
         contact_time = previous.time + fraction * dt
-        cat_angle = wrap_angle(
-            previous.cat.angle + cat_angular_velocity * fraction * dt
-        )
+        cat_angle = contact_cat.angle
         separation = circular_distance(cat_angle, shore_angle)
         captured = separation <= self.config.capture_angle + 1e-12
         reason = (
@@ -222,13 +231,7 @@ class MouseCatEnv:
             stamina=contact_mouse.stamina,
             exhausted=contact_mouse.exhausted,
         )
-        cat = CatState(
-            angle=cat_angle,
-            angular_velocity=cat_angular_velocity,
-            mode=previous.cat.mode,
-            mode_time_remaining=previous.cat.mode_time_remaining,
-            burst_available=previous.cat.burst_available,
-        )
+        cat = contact_cat
         state = GameState(
             time=contact_time,
             step_count=previous.step_count + 1,

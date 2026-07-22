@@ -37,6 +37,13 @@ class EvaluationRow:
     mean_acceleration_cost: float
     mean_turning_cost: float
     mean_recovery: float
+    burst_use_rate: float
+    mean_burst_activation_time: float
+    mean_invalid_burst_requests: float
+    mean_cat_normal_fraction: float
+    mean_cat_burst_fraction: float
+    mean_cat_weak_fraction: float
+    mean_cat_cooldown_fraction: float
 
 
 def evaluate_checkpoint(
@@ -100,6 +107,10 @@ def _evaluate_matchup(
     acceleration_cost: list[float] = []
     turning_cost: list[float] = []
     recovery: list[float] = []
+    burst_used: list[bool] = []
+    burst_activation_times: list[float] = []
+    invalid_burst_requests: list[int] = []
+    cat_mode_fractions: list[np.ndarray] = []
 
     for episode in range(episodes):
         radius = math.sqrt(float(rng.uniform(0.0, 0.9**2))) * base.radius
@@ -170,6 +181,25 @@ def _evaluate_matchup(
         recovery.append(
             sum(transition.mouse_recovery for transition in trace.transitions)
         )
+        activations = [
+            transition.state_before.time
+            for transition in trace.transitions
+            if transition.cat_burst_activated
+        ]
+        burst_used.append(bool(activations))
+        if activations:
+            burst_activation_times.append(activations[0])
+        invalid_burst_requests.append(
+            sum(
+                transition.cat_invalid_burst_request
+                for transition in trace.transitions
+            )
+        )
+        mode_time = np.sum(
+            [transition.cat_mode_durations for transition in trace.transitions],
+            axis=0,
+        )
+        cat_mode_fractions.append(mode_time / max(result.terminal_time, 1e-12))
 
     escapes = sum(winner == "mouse" for winner in winners)
     captures = sum(reason == "mouse_captured" for reason in reasons)
@@ -201,4 +231,15 @@ def _evaluate_matchup(
         mean_acceleration_cost=float(np.mean(acceleration_cost)),
         mean_turning_cost=float(np.mean(turning_cost)),
         mean_recovery=float(np.mean(recovery)),
+        burst_use_rate=float(np.mean(burst_used)),
+        mean_burst_activation_time=(
+            float(np.mean(burst_activation_times))
+            if burst_activation_times
+            else float("nan")
+        ),
+        mean_invalid_burst_requests=float(np.mean(invalid_burst_requests)),
+        mean_cat_normal_fraction=float(np.mean(cat_mode_fractions, axis=0)[0]),
+        mean_cat_burst_fraction=float(np.mean(cat_mode_fractions, axis=0)[1]),
+        mean_cat_weak_fraction=float(np.mean(cat_mode_fractions, axis=0)[2]),
+        mean_cat_cooldown_fraction=float(np.mean(cat_mode_fractions, axis=0)[3]),
     )
