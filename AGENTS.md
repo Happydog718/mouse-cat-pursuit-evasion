@@ -266,12 +266,18 @@ to `58.0%`. One seed retained a blocking attractor during training. Details are
 in `docs/stamina_3x_full_validation_20260717.md`. Treat stamina as anti-stalling
 pressure and a strategic cost, not as a solved learning-stability problem.
 Cat burst correctness is covered by dedicated mode, interpolation, privacy,
-vector, hybrid-PPO, and checkpoint tests. A five-iteration, 16-environment CPU
-smoke run completed with burst use in 87.5%--100% of completed episodes, zero
-invalid requests, checkpoint reload, and short scalar evaluation. This proves
-integration only, not useful timing or convergence; see
-`docs/cat_burst_m2_20260722.md`. The next experiment is a longer burst-only run
-before any multi-seed resource comparison.
+vector, hybrid-PPO, and checkpoint tests. A full-budget burst-only run for seed
+`20260716` completed. At every evaluation horizon 48/96/192,
+learned-vs-learned escape/capture/block was `94% / 6% / 0%`; burst use was
+100% with mean activation time 0.078. The same-seed no-resource horizon-192
+result was `90% / 10% / 0%`. Against the fixed intercept cat, the burst-trained
+mouse escaped 56% versus the no-resource mouse's 64%, and the fixed orbit-dash
+mouse escaped the learned burst cat in all 50 episodes. The cat briefly explored
+later activation mid-training but converged to an immediate-burst attractor.
+Treat this as one-seed evidence of co-adaptation, not a game-value estimate or
+proof that burst is harmful. Details are in
+`docs/cat_burst_single_seed_20260722.md`. The next resource experiment should
+be a multi-seed burst-only validation before combining burst with stamina.
 
 ### M0 - Repository foundation
 
