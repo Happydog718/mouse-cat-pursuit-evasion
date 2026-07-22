@@ -127,8 +127,16 @@ D:\ANACONDA\envs\py310\python.exe scripts\train_self_play.py `
 
 Training and evaluation CSV files include burst use rate, activation time,
 invalid request count, and time fractions in all four cat modes. The initial
-parameters are an experimental starting point, not a calibrated optimum; the
-next scientific step is a controlled multi-seed burst-only validation.
+parameters are an experimental starting point, not a calibrated optimum.
+
+A five-seed full-budget burst-only validation found horizon-192
+learned-vs-learned escape/capture/block `41.6% +/- 33.5%`,
+`12.0% +/- 23.6%`, and `46.4% +/- 43.0%`. The matched no-resource result was
+`64.8% / 13.2% / 22.0%`: burst did not improve mean capture and substantially
+increased unresolved play. Individual seeds converged to immediate-burst,
+no-burst, and blocking attractors. The fixed orbit-dash mouse escaped learned
+burst cats in `99.6%` of episodes. See
+[docs/cat_burst_seed_validation_20260722.md](docs/cat_burst_seed_validation_20260722.md).
 
 ## Run repeated parameter experiments
 

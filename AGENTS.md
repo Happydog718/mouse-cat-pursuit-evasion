@@ -266,18 +266,20 @@ to `58.0%`. One seed retained a blocking attractor during training. Details are
 in `docs/stamina_3x_full_validation_20260717.md`. Treat stamina as anti-stalling
 pressure and a strategic cost, not as a solved learning-stability problem.
 Cat burst correctness is covered by dedicated mode, interpolation, privacy,
-vector, hybrid-PPO, and checkpoint tests. A full-budget burst-only run for seed
-`20260716` completed. At every evaluation horizon 48/96/192,
-learned-vs-learned escape/capture/block was `94% / 6% / 0%`; burst use was
-100% with mean activation time 0.078. The same-seed no-resource horizon-192
-result was `90% / 10% / 0%`. Against the fixed intercept cat, the burst-trained
-mouse escaped 56% versus the no-resource mouse's 64%, and the fixed orbit-dash
-mouse escaped the learned burst cat in all 50 episodes. The cat briefly explored
-later activation mid-training but converged to an immediate-burst attractor.
-Treat this as one-seed evidence of co-adaptation, not a game-value estimate or
-proof that burst is harmful. Details are in
-`docs/cat_burst_single_seed_20260722.md`. The next resource experiment should
-be a multi-seed burst-only validation before combining burst with stamina.
+vector, hybrid-PPO, and checkpoint tests. A full-budget five-seed burst-only
+validation (`20260716--20260720`) found horizon-192 learned-vs-learned
+escape/capture/block `41.6% +/- 33.5%`, `12.0% +/- 23.6%`, and
+`46.4% +/- 43.0%`, versus the matched no-resource control's
+`64.8% / 13.2% / 22.0%`. Burst use was `77.2% +/- 43.2%`; individual seeds
+converged to mouse-dominant immediate burst, cat-dominant immediate burst,
+burst-plus-blocking, and no-burst blocking attractors. The fixed orbit-dash
+mouse escaped learned burst cats in `99.6% +/- 0.9%` of episodes. Burst did not
+improve mean capture and increased unresolved play. Treat this as learning-
+stability evidence, not proof that the physical resource is harmful or changes
+the game value by this amount. Details are in
+`docs/cat_burst_seed_validation_20260722.md`. Do not combine burst with stamina
+for a headline experiment until generic hybrid-policy exploration or opponent
+diversity is improved; preserve burst-only and no-resource runs as controls.
 
 ### M0 - Repository foundation
 

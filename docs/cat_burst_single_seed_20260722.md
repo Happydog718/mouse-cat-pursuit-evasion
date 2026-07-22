@@ -85,7 +85,8 @@ is not robust.
 Do not conclude from this seed that burst is intrinsically harmful or that the
 game value changed by the reported amount. Both players were retrained and one
 seed cannot separate a mechanic effect from self-play equilibrium selection.
-A multi-seed burst-only validation is required to determine whether immediate
-activation is systematic. Before changing rewards, useful diagnostics would
-include activation-time distributions conditioned on mouse radius, radial
-velocity, angular separation, and terminal outcome.
+A subsequent five-seed burst-only validation found multiple incompatible
+attractors and much higher mean block than the no-resource control; see
+`docs/cat_burst_seed_validation_20260722.md`. Before changing rewards, useful
+diagnostics would include activation-time distributions conditioned on mouse
+radius, radial velocity, angular separation, and terminal outcome.
